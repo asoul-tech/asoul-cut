@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>直播跟随</title>
+<style>
+:root { --bg: #111316; --panel: #191c20; --line: #2c3138; --text: #e6e8eb; --dim: #8b929b; --accent: #7aa2ff;
+  --ok: #4cc38a; --bad: #e5646e; --warn: #e8b04b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 22px 0 8px; color: var(--accent); }
+a { color: var(--accent); }
+.dim { color: var(--dim); }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+ol { margin: 6px 0; padding-left: 22px; }
+code { background: #000; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; user-select: all; }
+.job { border-top: 1px solid var(--line); padding: 8px 0; }
+.job:first-child { border-top: 0; }
+.st { font-size: 12px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); margin-right: 6px; }
+.st.running, .st.waiting { color: var(--warn); border-color: #6b5426; }
+.st.done { color: var(--ok); border-color: #2e6b4c; }
+.st.error { color: var(--bad); border-color: #6e3138; }
+.tail { font: 12px ui-monospace, monospace; color: var(--dim); white-space: pre-wrap; margin-top: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+td { border-top: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>直播跟随（录播姬接收端）</h1>
+  <div class="dim">录播姬一开始录，就通知这里；这里自动跟着录下来的文件边录边转写、边找候选片段，下播后几分钟出完预览。
+    候选片段到 <a id="reviewLink" href="#">切片审核页面</a> 里审。这个窗口和它的黑色命令行窗口要一直开着。</div>
+
+  <h2>第一次用：在录播姬里填一次</h2>
+  <div class="box">
+    <ol>
+      <li>录播姬 → 设置 → <b>Webhook V2</b>（不是 V1）一栏填 <code id="hookUrl"></code>，保存。</li>
+      <li>录播姬设置里打开<b>弹幕录制</b>（找候选要用弹幕热度）；建议关掉<b>自动分段</b>。</li>
+      <li>config.toml 的 <code>[hook] recorder_dir</code> 填录播姬的工作目录：<span id="rdir"></span></li>
+    </ol>
+    <div class="dim">没有直播时不会有动静；开播后这里会出现「新建文件」和一条跟随任务。</div>
+  </div>
+
+  <h2>跟随任务</h2>
+  <div class="box" id="jobs"><span class="dim">还没有。</span></div>
+
+  <h2>最近收到的通知</h2>
+  <div class="box" id="events"><span class="dim">还没收到录播姬的通知。</span></div>
+  <p class="dim">每 5 秒自动刷新。命令行窗口里有更详细的输出；每场录播的工作目录里有 follow.log。</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ST = { queued: '排队中', waiting: '等文件出现', running: '跟随中', paused: '已暂停', done: '已完成', error: '出错', stopped: '已停止', cancelled: '已取消' };
+const name = p => String(p || '').split(/[\\/]/).pop();
+$('#hookUrl').textContent = `${location.origin}/bililive`;
+async function load() {
+  let d;
+  try { d = await (await fetch('/api/status')).json(); } catch (e) { return; }
+  $('#reviewLink').href = d.review;
+  $('#rdir').innerHTML = d.recorder_dir
+    ? `${d.recorder_dir_ok ? '现在是' : '<span class="bad">现在填的目录不存在：</span>'}<code>${esc(d.recorder_dir)}</code>`
+    : '<span class="bad">还没填，收到通知也找不到录下来的文件</span>';
+  if (d.rooms.length) $('#rdir').innerHTML += `<br><span class="dim">只跟这些房间：${d.rooms.join('、')}（hook.rooms）</span>`;
+  if (d.jobs.length) $('#jobs').innerHTML = d.jobs.map(j => `<div class="job">
+      <span class="st ${j.state}">${ST[j.state] || j.state}</span><b>${esc(name(j.src))}</b>
+      <span class="dim">（${esc(j.reason)}，${esc(j.started || j.created)} 开始${j.ended ? `，${esc(j.ended)} 结束` : ''}）</span>
+      ${j.state === 'done' ? ` <a href="${esc(d.review)}">去审核 →</a>` : ''}
+      ${j.error ? `<div class="bad">${esc(j.error)}</div>` : ''}
+      ${j.tail.length && j.state !== 'done' ? `<div class="tail">${j.tail.map(esc).join('\n')}</div>` : ''}</div>`).join('');
+  if (d.events.length) $('#events').innerHTML = `<table>${d.events.slice(0, 30).map(e => `<tr><td class="dim">${esc(e.time)}</td>
+      <td>${esc(e.event_name)}</td><td>${esc(e.name || '')} ${e.room ? `(${e.room})` : ''}<br><span class="dim">${esc(e.title || '')}</span></td>
+      <td>${esc(e.result)}</td></tr>`).join('')}</table>`;
+}
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

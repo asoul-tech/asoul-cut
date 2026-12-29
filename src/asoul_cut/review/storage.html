@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>存储空间 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 只用 theme.css 里的变量，三套主题共用。三类能清的用类别色的前三个（--cat-1~3），留着不动的用中性灰 */
+.page { max-width: 1280px; }
+.about { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; font-size: 13px; color: var(--text2);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.about svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; color: var(--accent-text); }
+.about b { color: var(--text); font-weight: 600; }
+.about p { margin: 0 0 4px; } .about p:last-child { margin: 0; }
+:root { --k-previews: var(--cat-1); --k-clips: var(--cat-2); --k-audio: var(--cat-3); --k-other: var(--cat-other); }
+
+.sum { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.kpi { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); min-width: 0; }
+.kpi .k { font-size: 12px; color: var(--dim); }
+.kpi .v { font-size: 22px; font-weight: 600; line-height: 1.3; color: var(--text); font-variant-numeric: tabular-nums; }
+.kpi .s { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi.low .v { color: var(--bad-text); }
+/* 一条横条：各类按占用排开，段与段之间留 2px 面板色的缝 */
+.stack { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--panel2); }
+.stack i { display: block; height: 100%; min-width: 2px; }
+.stack i:first-child { border-radius: 4px 0 0 4px; } .stack i:last-child { border-radius: 0 4px 4px 0; } .stack i:only-child { border-radius: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--text2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+
+/* 清理的选项：贴在表格上面 */
+.ctl { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; z-index: 3; margin-bottom: 12px; }
+.ctl .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--text2); }
+.ctl .lbl { color: var(--dim); font-size: 12px; min-width: 56px; }
+.ctl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ctl label .sw { margin-left: 2px; }
+.ctl input[type=number] { width: 64px; }
+.ctl .sel { color: var(--text); font-variant-numeric: tabular-nums; }
+.ctl .warnl { color: var(--warn-text); }
+
+.tbl { padding: 4px 16px 8px; }
+.uwrap { overflow-x: auto; }
+.utab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.utab th { text-align: left; font-weight: 400; color: var(--dim); padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.utab td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text2); }
+.utab tr:last-child td { border-bottom: 0; }
+.utab th:first-child, .utab td:first-child { padding-left: 0; width: 22px; }
+.utab th:last-child, .utab td:last-child { padding-right: 0; }
+.utab .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.utab .n.zero { color: var(--faint); }
+.utab td.tot { color: var(--text); font-weight: 600; }
+.utab tr.on td { background: var(--accent-soft); }
+.utab tr.off td { opacity: .72; }
+.utab .ttl { color: var(--text); font-weight: 500; font-size: 13px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.utab .sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.utab .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.utab .bar { width: 160px; padding-top: 12px; }
+.utab .bar .stack { height: 8px; background: transparent; }
+.utab .acts { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.empty { padding: 30px; text-align: center; color: var(--dim); }
+.result { margin: 0 0 12px; padding: 10px 14px; font-size: 13px; color: var(--text2); }
+.result ul { margin: 6px 0 0; padding-left: 18px; }
+.result li { margin: 2px 0; }
+.tip { position: fixed; z-index: 20; pointer-events: none; padding: 6px 9px; font-size: 12px; line-height: 1.55; white-space: nowrap; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r-sm); box-shadow: var(--shadow); }
+.tip[hidden] { display: none; }
+.toast { left: auto; right: 20px; transform: none; max-width: 460px; }
+/* 回收站：删除整场挪进去的，能恢复 */
+.trash { margin-top: 16px; padding: 12px 16px 8px; }
+.trash .th { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
+.trash .th h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.trash .th .dim { font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="storage"></nav>
+<main class="page">
+  <div class="page-head"><div><h1>存储空间</h1>
+    <p>切片工具自己的工作目录用了多少、每场直播占多少；能重新生成的（预览、成片、转写音频）可以选几场清掉，审核结果、标题、字幕这些都不动。
+      不要的整场可以「删除」（连审核结果一起挪进回收站，能恢复）。</p></div>
+    <div class="sp"></div><button class="sm" id="reload" title="重新算一遍">刷新</button></div>
+  <div class="about hide" id="about"></div>
+  <section class="card sum" id="sum" aria-label="一共用了多少"><div class="empty">读取中…</div></section>
+  <div class="card result hide" id="result" role="status"></div>
+  <section class="card ctl hide" id="ctl" aria-label="清理选项"></section>
+  <section class="card tbl" aria-label="每场直播占了多少"><div class="uwrap" id="tbl"></div></section>
+  <section class="card tbl trash hide" id="trash" aria-label="回收站"></section>
+</main>
+</div>
+<div class="tip" id="tip" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3600); };
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opt });
+  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).detail || t; } catch (e) {} throw new Error(String(m).slice(0, 300)); }
+  return r.json();
+};
+const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
+const gb = n => n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1e3))} KB` : '—';
+// 东八区的日期时间（和审核页面一样，电脑在哪个时区都按东八区算）
+const bjt = t => { const d = new Date((t + 8 * 3600) * 1000), p = n => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`; };
+const dur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h} 小时 ${m} 分` : `${m} 分钟`; };
+const ago = t => { const d = (Date.now() / 1000 - t) / 86400; return d < 1 ? '今天' : `${Math.floor(d)} 天前`; };
+const OTHER = { key: 'other', label: '其他（不清）', desc: '审核结果、转写和人工改的字、标题、简介、封面和候选画面、字幕、弹幕、话题、日志' };
+
+// kinds：勾了清哪几类（记在 localStorage）；sel：选中的场次
+const S = { d: null, sel: new Set(), sort: 'time', kinds: new Set(JSON.parse(localStorage.getItem('asoul.storageKinds') || '["previews","clips"]')),
+  missing: false, armed: '', armT: 0, busy: false, days: Number(localStorage.getItem('asoul.storageDays') || 7) };
+const kinds = () => S.d.kinds;
+const allKinds = () => [...kinds(), OTHER];
+
+function about() {
+  $('#about').innerHTML = `${ico('help')}<div>
+    <p><b>清掉的是什么</b>：只有三类能重新做出来的文件——<b>预览</b>（打开这场时点开哪条就在后台补哪条）、<b>成片</b>（出片记录、字幕、封面都留着，页面上标「视频已清理」，
+      要用时在「② 标题与出片」里重新渲染，会另记一条）、<b>转写音频</b>（转写结果早存好了，出字幕草稿、注册声纹时会从录播里再提取一遍）。</p>
+    <p><b>不动的</b>：审核通过 / 驳回、剪辑、标题、简介、封面、字幕和改过的字、标的说话人——这些清完都还在。</p>
+    <p><b>前提是录播还在</b>：重新生成要读录播姬目录里的原录播。录播姬目录是录播姬的，这里不删、也不算进上面的占用（只统计工作目录 <code>${esc(S.d.root)}</code>）。
+      录播已经删了的场次默认不清；正在跟直播的、有出片 / 补预览任务在做的也会跳过。命令行：<code>asoul-cut storage</code>。</p>
+    <p><b>删除整场</b>（每行最右边，点两次）：不想要的场次（试跑的、录错的、早就用完的）从审核页面的场次列表里拿掉——审核结果、标题、出片记录<b>连同</b>
+      预览和成片一起挪进下面的<b>回收站</b>，点「恢复」原样回来，「彻底删除」才真删。录播姬目录里的录播不动（以后还能在「处理录播」里重新处理）。命令行：<code>asoul-cut storage delete / trash / restore / purge</code>。</p></div>`;
+}
+
+function stack(bytes, scale, h) {
+  const tot = allKinds().reduce((a, k) => a + (bytes[k.key] || 0), 0);
+  if (!tot) return '';
+  const w = scale ? Math.max(2, tot / scale * 100) : 100;
+  return `<div class="stack" style="width:${w}%${h ? `;height:${h}px` : ''}">${allKinds().filter(k => bytes[k.key] > 0).map(k =>
+    `<i style="flex:${bytes[k.key]};background:var(--k-${k.key})" data-tip="${esc(k.label)}：${gb(bytes[k.key])}（${Math.round(bytes[k.key] / tot * 100)}%）"></i>`).join('')}</div>`;
+}
+
+function renderSum() {
+  const d = S.d, disk = d.disk, cleanable = kinds().reduce((a, k) => a + d.totals[k.key], 0);
+  const low = disk && disk.free < 20e9;
+  $('#sum').innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="k">工作目录一共</div><div class="v">${gb(d.total)}</div><div class="s" title="${esc(d.root)}">${esc(d.root)}</div></div>
+      <div class="kpi"><div class="k">能清掉的</div><div class="v">${gb(cleanable)}</div><div class="s">${kinds().map(k => `${k.label} ${gb(d.totals[k.key])}`).join(' · ')}</div></div>
+      <div class="kpi${low ? ' low' : ''}"><div class="k">${disk ? `${esc(disk.drive)} 盘还剩` : '所在的盘'}</div><div class="v">${disk ? gb(disk.free) : '读不到'}</div>
+        <div class="s">${disk ? `共 ${gb(disk.total)}${low ? '，快满了' : ''}` : ''}</div></div>
+      <div class="kpi"><div class="k">场次</div><div class="v">${d.streams.length}</div><div class="s">${d.streams.filter(x => x.live).length ? `${d.streams.filter(x => x.live).length} 场正在跟直播` : '新的在前'}</div></div>
+    </div>
+    ${stack(d.totals, 0, 12)}
+    <div class="legend">${allKinds().map(k => `<span title="${esc(k.desc)}"><i class="sw" style="background:var(--k-${k.key})"></i>${esc(k.label)} <b>${gb(d.totals[k.key])}</b></span>`).join('')}</div>`;
+}
+
+// 这场能不能选：没有 meta.json 的不让选；正在跟直播 / 有任务的能选但清的时候会跳过（页面上先标出来）
+const blocked = x => x.broken ? '没有 meta.json，不知道录播在哪，没法清' : x.live ? '正在跟直播：下播收尾以后再清' : x.busy || '';
+const willSkip = x => blocked(x) || (!x.src_ok && !S.missing ? '录播文件不在了：清了就没法重新生成（要清就勾上「录播已经不在的也清」）' : '');
+const freeOf = x => [...S.kinds].reduce((a, k) => a + (x.bytes[k] || 0), 0);
+
+function renderCtl() {
+  const picked = S.d.streams.filter(x => S.sel.has(x.id));
+  const ok = picked.filter(x => !willSkip(x)), skip = picked.length - ok.length, bytes = ok.reduce((a, x) => a + freeOf(x), 0);
+  const armed = S.armed === '*';
+  $('#ctl').innerHTML = `<div class="row"><span class="lbl">清哪些</span>
+      ${kinds().map(k => `<label title="${esc(k.desc)}"><input type="checkbox" data-kind="${k.key}"${S.kinds.has(k.key) ? ' checked' : ''}><i class="sw" style="background:var(--k-${k.key})"></i>${esc(k.label)}</label>`).join('')}
+      <label title="录播姬目录里的录播删了或挪走了的场次：清掉的文件就再也做不出来了"><input type="checkbox" id="missing"${S.missing ? ' checked' : ''}><span class="${S.missing ? 'warnl' : ''}">录播已经不在的也清（清了就找不回来）</span></label></div>
+    <div class="row"><span class="lbl">选场次</span>
+      <button class="sm" data-pick="all">全选</button>
+      <span class="dim">早于</span><input type="number" id="days" min="0" max="3650" value="${S.days}" aria-label="天数"><span class="dim">天前的</span><button class="sm" data-pick="old" title="开播时间早于这么多天以前的场次都选上（正在跟直播的不选）">选上</button>
+      <button class="sm ghost" data-pick="none">不选</button>
+      <span class="sp"></span>
+      <span class="sel">${picked.length ? `选了 ${picked.length} 场，会清 <b>${gb(bytes)}</b>${skip ? `（${skip} 场会跳过）` : ''}` : '在下面勾几场，或者用左边的按钮选'}</span>
+      <button class="${armed ? 'armed' : 'bad'}" id="go"${!ok.length || !S.kinds.size || S.busy ? ' disabled' : ''}>${S.busy ? '<span class="spin"></span>正在清…' : `${ico('trash')}${armed ? `确定清掉 ${gb(bytes)}？再点一次` : ok.length ? `清理选中的 ${ok.length} 场` : '清理选中的场次'}`}</button></div>`;
+  $('#ctl').querySelectorAll('[data-kind]').forEach(b => b.onchange = () => {
+    b.checked ? S.kinds.add(b.dataset.kind) : S.kinds.delete(b.dataset.kind);
+    localStorage.setItem('asoul.storageKinds', JSON.stringify([...S.kinds])); disarm(); render();
+  });
+  $('#missing').onchange = e => { S.missing = e.target.checked; disarm(); render(); };
+  $('#days').onchange = e => { S.days = Math.max(0, Number(e.target.value) || 0); localStorage.setItem('asoul.storageDays', S.days); };
+  $('#ctl').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(b.dataset.pick));
+  $('#go').onclick = () => go([...S.sel], '*');
+}
+
+function pick(how) {
+  const now = Date.now() / 1000, days = Number($('#days').value) || 0;
+  S.sel = new Set(how === 'none' ? [] : S.d.streams.filter(x => !blocked(x) && (
+    how === 'all' || (how === 'old' && (x.start || x.newest || now) < now - days * 86400))).map(x => x.id));
+  disarm(); render();
+}
+
+function renderTbl() {
+  const rows = [...S.d.streams].sort((a, b) => S.sort === 'size' ? b.total - a.total : (b.start || b.newest || 0) - (a.start || a.newest || 0));
+  if (!rows.length) { $('#tbl').innerHTML = '<div class="empty">工作目录里还没有录播</div>'; return; }
+  const max = Math.max(...rows.map(x => x.total), 1);
+  const head = `<tr><th><input type="checkbox" id="selAll" title="全选 / 全不选（正在跟直播的不选）"${rows.every(x => blocked(x) || S.sel.has(x.id)) && S.sel.size ? ' checked' : ''}></th>
+    <th>场次 <span class="seg mono" style="margin-left:6px"><button class="xs${S.sort === 'time' ? ' on' : ''}" data-sort="time">按时间</button><button class="xs${S.sort === 'size' ? ' on' : ''}" data-sort="size">按占用</button></span></th>
+    <th>片段</th><th>占用</th>${kinds().map(k => `<th class="n" title="${esc(k.desc)}">${esc(k.label)}</th>`).join('')}<th class="n" title="${esc(OTHER.desc)}">其他</th><th class="n">合计</th><th></th></tr>`;
+  const body = rows.map(x => {
+    const why = blocked(x), skip = willSkip(x), on = S.sel.has(x.id), armed = S.armed === x.id;
+    const chips = [x.live ? '<span class="chip accent">正在跟直播</span>' : '', x.busy ? `<span class="chip info" title="${esc(x.busy)}">有任务在做</span>` : '',
+      !x.src_ok && !x.broken ? `<span class="chip warn" title="${esc(x.src.filter(s => !s.exists).map(s => s.name).join('、'))} 不在录播姬目录里了：清掉的文件做不回来">录播不在了</span>` : '',
+      x.broken ? '<span class="chip bad">没有 meta.json</span>' : '',
+      x.cleaned ? `<span class="chip line" title="清了 ${x.cleaned.files} 个文件 ${gb(x.cleaned.bytes)}（${(x.cleaned.kinds || []).map(k => (kinds().find(y => y.key === k) || {}).label || k).join('、')}）">${ago(x.cleaned.at)}清理过</span>` : ''].join('');
+    const one = freeOf(x);
+    return `<tr class="${on ? 'on' : ''}${why ? ' off' : ''}" data-id="${esc(x.id)}">
+      <td><input type="checkbox" data-sel${on ? ' checked' : ''}${why ? ` disabled title="${esc(why)}"` : ''}></td>
+      <td><div class="ttl" title="${esc(x.title)}">${x.name ? `<span class="dim">${esc(x.name)}</span> · ` : ''}${esc(x.title)}</div>
+        <div class="sub">${x.start ? bjt(x.start) : esc(x.id)}${x.duration ? ` · ${dur(x.duration)}` : ''}${x.files > 1 ? ` · ${x.files} 个录播文件` : ''}</div>
+        ${chips ? `<div class="chips">${chips}</div>` : ''}</td>
+      <td style="white-space:nowrap">${x.cands ? `通过 ${x.approved} / ${x.cands}` : '<span class="dim">没有片段</span>'}</td>
+      <td class="bar">${stack(x.bytes, max)}</td>
+      ${kinds().map(k => `<td class="n${x.bytes[k.key] ? '' : ' zero'}">${gb(x.bytes[k.key])}</td>`).join('')}
+      <td class="n${x.bytes.other ? '' : ' zero'}">${gb(x.bytes.other)}</td>
+      <td class="n tot">${gb(x.total)}</td>
+      <td><div class="acts">${x.broken ? '' : `<a class="btn sm ghost" href="/?rec=${encodeURIComponent(x.id)}" title="在审核页面打开这场">打开</a>`}
+        <button class="sm ${armed ? 'armed' : ''}" data-one${why || !one || !S.kinds.size || S.busy ? ' disabled' : ''} title="${esc(skip || `清掉这场的${[...S.kinds].map(k => kinds().find(y => y.key === k).label).join('、')}（${gb(one)}）`)}">${armed ? `确定清 ${gb(one)}？` : '清理'}</button>
+        ${delBtn(x)}</div></td></tr>`;
+  }).join('');
+  $('#tbl').innerHTML = `<table class="utab"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  $('#selAll').onchange = e => { S.sel = new Set(e.target.checked ? rows.filter(x => !blocked(x)).map(x => x.id) : []); disarm(); render(); };
+  $('#tbl').querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { S.sort = b.dataset.sort; renderTbl(); });
+  $('#tbl').querySelectorAll('[data-sel]').forEach(b => b.onchange = () => {
+    const id = b.closest('tr').dataset.id; b.checked ? S.sel.add(id) : S.sel.delete(id); disarm(); render();
+  });
+  $('#tbl').querySelectorAll('[data-one]').forEach(b => b.onclick = () => go([b.closest('tr').dataset.id], b.closest('tr').dataset.id));
+  $('#tbl').querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.closest('tr').dataset.id));
+}
+
+// 删除整场（挪进回收站）：正在跟直播、有任务在做的不让删；没有 meta.json 的目录（接收端建了却没处理的）也能删
+const delBlocked = x => x.live ? '正在跟直播：下播收尾以后再删' : x.busy || '';
+function delBtn(x) {
+  const why = delBlocked(x), armed = S.armed === `del:${x.id}`;
+  const what = x.broken ? '这个目录' : `这场的审核结果、标题、出片记录${x.cands ? `（片段 ${x.cands} 条、通过 ${x.approved}）` : ''}和预览、成片`;
+  return `<button class="sm ${armed ? 'armed' : 'ghost'}" data-del${why || S.busy ? ' disabled' : ''} title="${esc(why || `删除整场：${what}一起挪进下面的回收站（${gb(x.total)}），能恢复；录播姬目录里的录播不动`)}">${ico('trash')}${armed ? '确定删除整场？' : '删除'}</button>`;
+}
+async function del(id) {
+  const key = `del:${id}`;
+  if (S.armed !== key) { S.armed = key; clearTimeout(S.armT); S.armT = setTimeout(() => { S.armed = ''; render(); }, 4000); render(); return; }
+  disarm(); S.busy = true; render();
+  let res;
+  try { res = await post('/api/storage/trash', { ids: [id] }); }
+  catch (e) { S.busy = false; toast(e.message); render(); return; }
+  S.busy = false;
+  const el = $('#result');
+  el.innerHTML = res.streams.length
+    ? `<b>删除了「${esc(res.streams[0].title)}」：${res.streams[0].files} 个录播文件的工作目录挪进了回收站（${gb(res.bytes)}）</b>，在下面「回收站」里能恢复`
+    : `<b>没删</b><ul>${res.skipped.map(x => `<li>${esc(x.title)}：${esc(x.why)}</li>`).join('')}</ul>`;
+  el.classList.remove('hide');
+  toast(res.streams.length ? '挪进了回收站，能恢复' : '没删，看上面的说明');
+  S.sel.delete(id);
+  await load();
+}
+
+// 回收站：删除整场挪进来的，恢复 / 彻底删除（点两次）
+function renderTrash() {
+  const box = $('#trash'), items = S.d.trash || [];
+  box.classList.toggle('hide', !items.length);
+  if (!items.length) { box.innerHTML = ''; return; }
+  const tot = items.reduce((a, x) => a + (x.bytes || 0), 0), allArmed = S.armed === 'purge:*';
+  box.innerHTML = `<div class="th"><h2>回收站</h2><span class="dim">${items.length} 场，${gb(tot)}，在 <code>${esc(S.d.trash_root)}</code>（不算在上面的工作目录里）</span>
+      <span class="sp"></span><button class="sm ${allArmed ? 'armed' : 'bad'}" data-purge="*"${S.busy ? ' disabled' : ''}>${ico('trash')}${allArmed ? `确定彻底删除 ${gb(tot)}？删了找不回来` : '清空回收站'}</button></div>
+    <table class="utab"><thead><tr><th></th><th>场次</th><th>片段</th><th>删除时间</th><th class="n">大小</th><th></th></tr></thead><tbody>${items.map(x => {
+      const armed = S.armed === `purge:${x.key}`;
+      return `<tr data-key="${esc(x.key)}"><td></td>
+        <td><div class="ttl" title="${esc(x.title)}">${x.name ? `<span class="dim">${esc(x.name)}</span> · ` : ''}${esc(x.title)}</div>
+          <div class="sub">${x.start ? bjt(x.start) : esc(x.id)}${x.files > 1 ? ` · ${x.files} 个录播文件` : ''}</div></td>
+        <td style="white-space:nowrap">${x.cands ? `通过 ${x.approved} / ${x.cands}` : '<span class="dim">没有片段</span>'}</td>
+        <td style="white-space:nowrap">${bjt(x.at)}<div class="sub">${ago(x.at)}</div></td>
+        <td class="n tot">${gb(x.bytes)}</td>
+        <td><div class="acts"><button class="sm" data-restore${S.busy ? ' disabled' : ''} title="原样挪回工作目录，审核页面的场次列表里又有了">${ico('undo')}恢复</button>
+          <button class="sm ${armed ? 'armed' : 'ghost'}" data-purge="${esc(x.key)}"${S.busy ? ' disabled' : ''} title="真删，删了找不回来">${armed ? '确定？删了找不回来' : '彻底删除'}</button></div></td></tr>`;
+    }).join('')}</tbody></table>`;
+  box.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => restore(b.closest('tr').dataset.key));
+  box.querySelectorAll('[data-purge]').forEach(b => b.onclick = () => purge(b.dataset.purge));
+}
+async function restore(key) {
+  S.busy = true; render();
+  try {
+    const [r] = (await post('/api/storage/restore', { keys: [key] })).results;
+    if (r.error) toast(r.error);
+    else toast(r.conflicts.length ? `恢复了 ${r.restored.length} 个；${r.conflicts.join('、')} 工作目录里已经有了（删了以后又处理过），留在回收站`
+      : '恢复了：审核页面的场次列表里又有了', 5000);
+  } catch (e) { toast(e.message); }
+  S.busy = false; await load();
+}
+async function purge(key) {
+  const k = `purge:${key}`;
+  if (S.armed !== k) { S.armed = k; clearTimeout(S.armT); S.armT = setTimeout(() => { S.armed = ''; render(); }, 4000); render(); return; }
+  disarm(); S.busy = true; render();
+  try {
+    const r = await post('/api/storage/purge', key === '*' ? { all: true } : { keys: [key] });
+    toast(r.failed.length ? `删了 ${r.removed} 份；${r.failed.map(x => x.why).join('；')}` : `彻底删除了，腾出 ${gb(r.bytes)}`, r.failed.length ? 6000 : 3000);
+  } catch (e) { toast(e.message); }
+  S.busy = false; await load();
+}
+
+function render() { renderSum(); renderCtl(); renderTbl(); renderTrash(); }
+function disarm() { S.armed = ''; clearTimeout(S.armT); }
+
+// 清理要点两次：第一次按钮变红「确定清掉…？」，4 秒内再点才真清
+async function go(ids, key) {
+  if (!ids.length || !S.kinds.size) return;
+  if (S.armed !== key) { S.armed = key; clearTimeout(S.armT); S.armT = setTimeout(() => { S.armed = ''; render(); }, 4000); render(); return; }
+  disarm(); S.busy = true; render();
+  let res;
+  try { res = await post('/api/storage/clean', { ids, kinds: [...S.kinds], missing_src: S.missing }); }
+  catch (e) { S.busy = false; toast(e.message); render(); return; }
+  S.busy = false;
+  showResult(res);
+  ids.forEach(id => S.sel.delete(id));
+  await load();
+}
+
+function showResult(res) {
+  const el = $('#result'), lab = k => (kinds().find(y => y.key === k) || {}).label || k;
+  const lines = [];
+  for (const x of res.streams) {
+    for (const f of x.failed) lines.push(`<li>${esc(x.title)}：<span class="mono">${esc(f.file)}</span> ${esc(f.why)}</li>`);
+  }
+  for (const x of res.skipped) lines.push(`<li>跳过 ${esc(x.title)}：${esc(x.why)}</li>`);
+  el.innerHTML = `<b>${res.files ? `清了 ${res.streams.length} 场的${res.kinds.map(lab).join('、')}：${res.files} 个文件，腾出 ${gb(res.bytes)}` : '一个文件都没清'}</b>${lines.length ? `<ul>${lines.join('')}</ul>` : ''}`;
+  el.classList.remove('hide');
+  toast(res.files ? `腾出 ${gb(res.bytes)}` : '一个文件都没清，看上面的说明');
+}
+
+// 横条悬停：哪一类、多大、占几成
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest?.('[data-tip]'), tip = $('#tip');
+  if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip; tip.hidden = false;
+  tip.style.left = `${Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`; tip.style.top = `${e.clientY + 14}px`;
+});
+
+async function load() {
+  try { S.d = await api('/api/storage'); }
+  catch (e) { $('#sum').innerHTML = `<div class="empty">读不到：${esc(e.message)}</div>`; return; }
+  const ids = new Set(S.d.streams.map(x => x.id));
+  S.sel = new Set([...S.sel].filter(id => ids.has(id)));
+  S.kinds = new Set([...S.kinds].filter(k => S.d.kinds.some(y => y.key === k)));
+  about(); render();
+  $('#about').classList.remove('hide'); $('#ctl').classList.remove('hide');
+}
+$('#reload').onclick = () => { $('#result').classList.add('hide'); load(); };
+load();
+</script>
+</body>
+</html>

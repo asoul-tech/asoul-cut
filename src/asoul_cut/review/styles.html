@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 只用 theme.css 里的变量，三套主题共用 */
+.page { max-width: 1280px; }
+.about { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; font-size: 13px; color: var(--text2);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.about svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; color: var(--accent-text); }
+.about b { color: var(--text); font-weight: 600; }
+.about p { margin: 0 0 4px; } .about p:last-child { margin: 0; }
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+/* 左边：所有风格 */
+.list { padding: 8px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.grp { font-size: 12px; color: var(--dim); padding: 10px 8px 4px; display: flex; align-items: center; gap: 6px; }
+.grp:first-child { padding-top: 4px; }
+.item { display: block; width: 100%; text-align: left; white-space: normal; min-height: 0; padding: 9px 10px; margin: 2px 0;
+  border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--text); }
+.item:hover { background: var(--panel2); border-color: transparent; }
+.item.on { background: var(--accent-soft); border-color: var(--accent-line); }
+.item .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.item .nm .chip { font-weight: normal; }
+.item .nt { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.empty-grp { font-size: 12px; color: var(--faint); padding: 2px 10px 6px; }
+
+/* 右边：一个风格的详情 */
+.detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.head { padding: 16px 18px; }
+.head h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.head .meta { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.head .note { margin: 8px 0 0; color: var(--text2); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.fields { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin-top: 12px; }
+.fields label { color: var(--dim); font-size: 13px; }
+.fields input { width: 100%; }
+.copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border-radius: var(--r-sm);
+  background: var(--panel2); border: 1px solid var(--line); }
+.copyrow input { flex: 1; min-width: 180px; }
+.part { padding: 14px 18px; }
+.part h3 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.part h3 .num { display: inline-flex; width: 22px; height: 22px; border-radius: 11px; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
+.part .hint { font-weight: normal; color: var(--dim); font-size: 12px; }
+.part textarea { width: 100%; min-height: 110px; margin-top: 10px; font-size: 13px; resize: vertical; }
+.part textarea.words { min-height: 70px; font-family: var(--mono); }
+pre.own { margin: 10px 0 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 var(--font);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text2); }
+pre.own.none { color: var(--faint); }
+details.full { margin-top: 10px; }
+details.full summary { cursor: pointer; color: var(--accent-text); font-size: 13px; }
+details.full pre { margin: 8px 0 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.65 var(--mono);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); max-height: 420px; overflow: auto; color: var(--text2); }
+.words-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.toast { left: auto; right: 20px; transform: none; max-width: 440px; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="styles"></nav>
+<main class="page">
+  <div class="page-head"><div><h1>风格</h1>
+    <p>一个风格 = 选片偏好 + 标题语气 + 标题发挥尺度 + 热词。有的切片要纯良温和，有的要搞笑、要煽情、要吸睛，选个风格就行。</p></div></div>
+  <div class="about" id="about"></div>
+  <div class="layout">
+    <aside class="list card" id="list" aria-label="所有风格"></aside>
+    <section class="detail" id="detail"><div class="card empty">读取中…</div></section>
+  </div>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200); };
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opt });
+  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).detail || t; } catch (e) {} throw new Error(String(m).slice(0, 300)); }
+  return r.json();
+};
+const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
+const SRC = { builtin: ['内置', 'line'], local: ['本机', 'accent'] };
+// 四部分：键、标题、说明
+const PARTS = [
+  ['highlight', '选片偏好', '处理录播时 AI 挑片段看它：接在选片标准后面、选片原则前面（冲突时按原则来）'],
+  ['title', '标题语气', '起标题时接在「起标题的要求」后面'],
+  ['boundary', '标题发挥尺度', '接在通用的标题发挥边界后面，只能更严、不能放宽；违禁词检查照样管'],
+  ['hotwords', '热词', '接在通用热词后面，只送给转写服务（火山的热词表），不进大模型的提示词'],
+];
+const S = { data: null, key: null, cur: null, full: null, copying: false };
+
+function about() {
+  $('#about').innerHTML = `${ico('help')}<div>
+    <p><b>在哪用</b>：默认用哪个在这里点「设为默认」（也可以在「设置」里选）；处理录播时可以给这一场换（影响 AI 挑片段和转写热词）；
+      审核页面「② 标题与出片」里起标题时可以给这一条临时换（只影响标题）。用了哪个会记在候选和标题里。封面怎么排（大字 / 摞原话）不归风格管，在「② 标题与出片」封面字旁边单独选。</p>
+    <p><b>怎么改</b>：内置的不能直接改，点「复制一份再改」，改好的存在这台电脑的 <code>${esc(S.data.dir)}</code>。
+      每一部分下面的「模型实际看到的完整提示词」就是拼好以后交给 AI 的原文。</p></div>`;
+}
+
+function renderList() {
+  const d = S.data, groups = [['builtin', '内置（不能改，复制一份再改）'], ['local', '本机（自己的）']];
+  $('#list').innerHTML = groups.map(([src, title]) => {
+    const items = d.styles.filter(s => s.source === src);
+    return `<div class="grp">${title}</div>` + (items.length ? items.map(s => `<button class="item${s.key === S.key ? ' on' : ''}" data-key="${esc(s.key)}">
+        <span class="nm">${esc(s.name)}${s.key === d.default ? '<span class="chip ok">默认</span>' : ''}</span>
+        <span class="nt">${esc(s.note) || '（没写说明）'}</span></button>`).join('')
+      : `<div class="empty-grp">还没有：选一个风格点「复制一份再改」</div>`);
+  }).join('');
+  $('#list').querySelectorAll('[data-key]').forEach(b => b.onclick = () => select(b.dataset.key));
+}
+
+async function load(key) {
+  S.data = await api('/api/styles');
+  about();
+  const keys = S.data.styles.map(s => s.key);
+  const want = key || S.key || new URLSearchParams(location.search).get('key') || S.data.default;
+  await select(keys.includes(want) ? want : keys[0]);
+}
+
+async function select(key) {
+  S.key = key; S.copying = false;
+  renderList();
+  const r = await api('/api/styles/detail?key=' + encodeURIComponent(key));
+  S.cur = r.style; S.full = r.full;
+  history.replaceState(null, '', '/styles?key=' + encodeURIComponent(key) + location.hash);
+  renderDetail();
+}
+
+function fullHtml(k) {
+  const f = S.full;
+  if (k === 'hotwords') {
+    return `<details class="full"><summary>通用的热词（${f.hotwords_team.length} 个，风格的接在后面）</summary>
+      <div class="words-list">${f.hotwords_team.map(w => `<span class="chip line">${esc(w)}</span>`).join('') || '<span class="dim small">没有</span>'}</div></details>`;
+  }
+  const txt = { highlight: f.highlight, title: f.title, boundary: f.boundary }[k];
+  const base = { highlight: `选片标准用：${f.highlight_base}`, title: `起标题的要求用：${f.title_base}`, boundary: '通用的标题发挥边界在前' }[k];
+  return `<details class="full" data-full="${k}"><summary>模型实际看到的完整提示词（${esc(base)}）</summary><pre>${esc(txt)}</pre></details>`;
+}
+
+function renderDetail() {
+  const s = S.cur, d = S.data, edit = s.source === 'local', isDef = s.key === d.default;
+  const meta = edit ? `存在本机${s.based_on ? ` · 从「${esc(s.based_on)}」复制` : ''}` : '内置，不能直接改';
+  let html = `<div class="card head"><h2>${esc(s.name)} <span class="chip ${SRC[s.source][1]}">${SRC[s.source][0]}</span>${isDef ? '<span class="chip ok">默认</span>' : ''}</h2>
+    <div class="meta">${meta}</div>
+    ${edit ? `<div class="fields"><label for="fName">名字</label><input id="fName" maxlength="40" value="${esc(s.name)}">
+      <label for="fNote">说明</label><input id="fNote" maxlength="200" value="${esc(s.note)}" placeholder="适合什么内容、什么场合"></div>`
+      : `<p class="note">${esc(s.note) || '<span class="dim">（没写说明）</span>'}</p>`}
+    <div class="acts">
+      ${edit ? `<button class="primary" id="save">${ico('check')}保存</button><button id="pv" title="按现在填的内容拼一遍，看模型实际看到的完整提示词（不保存）">预览完整提示词</button>` : ''}
+      <button id="cp">${ico('copy')}复制一份再改</button>
+      <button id="def" ${isDef ? 'disabled' : ''}>${isDef ? '已是默认' : '设为默认'}</button>
+      <span class="sp"></span>${edit ? '<button class="danger" id="del">删除</button>' : ''}
+    </div><div id="copyBox"></div></div>`;
+  PARTS.forEach(([k, name, hint], i) => {
+    const own = k === 'hotwords' ? (s.hotwords || []).join('\n') : s[k];
+    html += `<div class="card part"><h3><span class="num">${i + 1}</span>${name}<span class="hint">${hint}</span></h3>
+      ${edit ? `<label class="sr-only" for="t_${k}">${name}</label><textarea id="t_${k}" class="${k === 'hotwords' ? 'words' : ''}" spellcheck="false"
+          placeholder="${k === 'hotwords' ? '每行一个（成员名、圈内梗、这类内容常出现的词）；空着 = 不加' : '空着 = 这一部分不加东西，只用通用的'}">${esc(own)}</textarea>`
+        : `<pre class="own${own ? '' : ' none'}">${own ? esc(own) : '（空着：这一部分不加东西，只用通用的）'}</pre>`}
+      ${fullHtml(k)}</div>`;
+  });
+  $('#detail').innerHTML = html;
+  $('#cp').onclick = showCopy;
+  $('#def').onclick = async () => { try { toast((await post('/api/styles/default', { key: s.key })).message); await load(s.key); } catch (e) { toast(e.message); } };
+  if (!edit) return;
+  $('#save').onclick = save;
+  $('#pv').onclick = preview;
+  $('#del').onclick = async e => {
+    const b = e.currentTarget;
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = '再点一下确认删除'; setTimeout(() => { b.classList.remove('armed'); b.textContent = '删除'; }, 3000); return; }
+    try { toast((await post('/api/styles/delete', { name: s.name })).message); S.key = null; await load(d.default); } catch (err) { toast(err.message); }
+  };
+}
+
+function form() {
+  return { name: $('#fName').value.trim(), old_name: S.cur.name, note: $('#fNote').value,
+    highlight_prompt: S.cur.highlight_prompt || '', highlight: $('#t_highlight').value,
+    title_prompt: S.cur.title_prompt || '', title: $('#t_title').value,
+    boundary: $('#t_boundary').value, hotwords: $('#t_hotwords').value };
+}
+
+async function save() {
+  const f = form();
+  if (!f.name) return toast('要起个名字');
+  try { const r = await post('/api/styles/save', f); toast(r.message); await load(r.style.key); } catch (e) { toast(e.message); }
+}
+
+async function preview() {
+  try {
+    S.full = (await post('/api/styles/render', form())).full;
+    for (const k of ['highlight', 'title', 'boundary']) {
+      const el = document.querySelector(`details[data-full="${k}"]`);
+      if (el) { el.outerHTML = fullHtml(k); document.querySelector(`details[data-full="${k}"]`).open = true; }
+    }
+    toast('已按现在填的内容拼好（还没保存）');
+  } catch (e) { toast(e.message); }
+}
+
+function showCopy() {
+  const s = S.cur, box = $('#copyBox');
+  if (S.copying) { box.innerHTML = ''; S.copying = false; return; }
+  S.copying = true;
+  box.innerHTML = `<div class="copyrow"><label for="cpName">复制成</label><input id="cpName" maxlength="40" value="${esc(s.name)}（我的）">
+    <button class="primary" id="cpGo">复制</button><button class="ghost" id="cpX">取消</button></div>`;
+  $('#cpName').focus(); $('#cpName').select();
+  $('#cpX').onclick = showCopy;
+  const go = async () => {
+    try { const r = await post('/api/styles/copy', { key: s.key, name: $('#cpName').value.trim() }); toast(r.message); await load(r.style.key); }
+    catch (e) { toast(e.message); }
+  };
+  $('#cpGo').onclick = go;
+  $('#cpName').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+load().catch(e => { $('#detail').innerHTML = `<div class="card empty">读取失败：${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>asoul-cut 使用说明</title>
+<style>
+:root{--bg:#fff;--ink:#1b2228;--mute:#5d6b76;--line:#dde3e8;--soft:#f4f6f8;--acc:#1f5fd6;--mark:#fff3c4}
+@media (prefers-color-scheme:dark){:root{--bg:#10151b;--ink:#e8ecef;--mute:#98a5b0;--line:#2b3640;--soft:#19212a;--acc:#7fb0ff;--mark:#4a3d10}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.85 "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:36px 28px 100px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px}
+nav{position:sticky;top:28px;align-self:start;font-size:14.5px;line-height:2.1}nav a{display:block;color:var(--mute);text-decoration:none}nav a:hover{color:var(--acc)}
+h1{font-size:32px;line-height:1.35;margin:0 0 10px}h2{font-size:24px;margin:64px 0 12px;padding-top:14px;border-top:1px solid var(--line);scroll-margin-top:10px}h3{font-size:18px;margin:30px 0 6px}
+p{margin:10px 0;max-width:46em}li{max-width:44em;margin:4px 0}a{color:var(--acc)}
+img{display:block;width:100%;border:1px solid var(--line);border-radius:10px;margin:18px 0 6px}img.half{max-width:640px}figcaption,.cap{color:var(--mute);font-size:14px;margin:0 0 18px}
+code{font-family:Consolas,"JetBrains Mono",monospace;background:var(--soft);padding:1px 6px;border-radius:5px;font-size:.92em}pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px 18px;overflow:auto;line-height:1.7}pre code{background:none;padding:0}
+kbd{font:13px Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 7px;background:var(--soft)}
+table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border-bottom:1px solid var(--line);padding:8px 12px 8px 0;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600;font-size:14.5px;white-space:nowrap}
+.tip{background:var(--mark);border-radius:10px;padding:10px 18px;margin:16px 0}
+@media (max-width:860px){.wrap{display:block;padding:22px 18px}nav{position:static;columns:2;margin:18px 0}h2{margin-top:44px}}
+@media print{nav{display:none}.wrap{display:block}h2{break-after:avoid}img{break-inside:avoid}}
+</style></head><body><div class="wrap">
+<nav aria-label="目录"><a href="#start">装好、打开</a><a href="#keys">开通两把 key</a><a href="#process">处理一场录播</a><a href="#pick">挑片段</a><a href="#cut">调起止、剪掉中间</a><a href="#text">改字、标说话人</a><a href="#title">标题、简介、标签</a><a href="#cover">封面</a><a href="#render">出片</a><a href="#topics">话题时间轴</a><a href="#live">直播中边录边切</a><a href="#voice">加说话人、自动认声音</a><a href="#style">风格和规则</a><a href="#cost">费用</a><a href="#storage">存储空间</a><a href="#lan">用手机或别的电脑打开</a><a href="#trouble">出问题了</a><a href="#credits">作者和许可</a></nav>
+<main>
+<h1>asoul-cut 使用说明</h1>
+<p>把几小时的录播变成一条条切片。AI 找出候选、写好标题和封面草稿，剪哪段、用哪个，都由你点头。</p>
+<img src="images/review.jpg" alt="审核页面">
+<p class="cap">审核页面：上面是整场的候选分布，左边候选列表，中间播放器和热度条，右边转写。</p>
+
+<h2 id="start">装好、打开</h2>
+<p><b>解压即用版</b>（推荐）：下载 <code>asoul-cut-…-win64.zip</code>，解压到一个路径里没有空格和中文的地方，比如 <code>D:\asoul-cut</code>，双击 <code>start_live.cmd</code>。Python、ffmpeg、声音模型都在包里，不用另外装东西。</p>
+<p>会出现一个黑色的命令行窗口，浏览器自动打开页面。<b>黑窗口别关</b>，关掉就是退出程序。</p>
+<p>第一次打开会停在「设置」，填好下面两把 key 就能用。更新时下载新的包，解压覆盖到原来的文件夹，设置和做过的片段都还在。</p>
+<p class="cap">从源码跑看仓库首页的 README。系统要求：64 位 Windows 10 / 11，不要显卡。</p>
+
+<h2 id="keys">开通两把 key</h2>
+<p>转写和 AI 用的是云端服务，按量付费，用你自己的账号。</p>
+<img class="half" src="images/setup_key.jpg" alt="设置页第 1 步">
+<table><tr><th>哪家</th><th>用来做什么</th><th>怎么开</th></tr>
+<tr><td>火山引擎</td><td>语音转写</td><td>控制台 → 豆包语音 → 新版控制台里建一把 API Key，开通「录音文件识别 2.0 标准版」</td></tr>
+<tr><td>阿里云百炼</td><td>选片、分话题、标题、封面</td><td>控制台 → API Key 新建一把；在模型广场开通 deepseek-v4.1-flash、kimi-k3、glm-5.2、qwen3.8-flash</td></tr></table>
+<p>填进设置第 1 步，百炼按你开通的是国内站还是国际站选（选错会报 401），点「保存」再点「测试」，变绿就行。</p>
+<div class="tip">key 等于你的钱包，只存在这台电脑的 <code>secrets.toml</code> 里，别发给别人，也别截图。</div>
+
+<h2 id="process">处理一场录播</h2>
+<ol><li>左边点「处理录播」，选一个录好的 <code>.flv</code>（<code>.mp4</code>、<code>.ts</code> 也行）。</li><li>旁边有同名的 <code>.xml</code> 弹幕文件就会一起用上。<a href="https://rec.danmuji.org/">录播姬</a>录出来的就是这样一对，记得在它的设置里打开弹幕录制。没有弹幕也能处理，只是少了热度。</li><li>点「开始处理」。两小时的录播大约几分钟，进度在「运行状态」里看。</li><li>做完以后在审核页面左上角的下拉框里选这一场。</li></ol>
+<img class="half" src="images/prep.jpg" alt="处理录播">
+
+<h2 id="pick">挑片段</h2>
+<ul><li>左边点一条候选，或者按 <kbd>J</kbd> <kbd>K</kbd> 上下切换。空格播放，<kbd>P</kbd> 只播这一段。</li><li>要的按 <kbd>A</kbd> 通过，不要的按 <kbd>R</kbd> 驳回，可以顺手选个原因。</li><li>上面的分布图里，颜色是类别；虚线连着的是前后呼应的「回扣串」。</li><li>AI 漏掉的：左边「新建片段」填起止，或者在话题时间轴里点「做成片段」。</li></ul>
+<h3>搜一句话</h3>
+<p>按 <kbd>Ctrl</kbd> + <kbd>K</kbd>，搜整场的字幕和弹幕。记不清是哪几个字就打拼音，<code>xinsuile</code> 能找到「心碎了」，语音识别写错了字也找得到。点一条就跳过去。</p>
+<img class="half" src="images/search.jpg" alt="按拼音搜索">
+
+<h2 id="cut">调起止、剪掉中间</h2>
+<img src="images/cut.jpg" alt="热度条和入出点">
+<ul><li><b>绿线是入点，红线是出点</b>，直接拖；或者播到哪按 <kbd>I</kbd> / <kbd>O</kbd> 设成那里，用 ±1、±0.2 秒微调。</li><li>顶上的色块是话题，下面几行是谁在说话。</li><li><b>剪掉中间一段</b>：在热度条上拖出那一段，点「剪掉这段」。前后会用转场接上。</li><li><b>拼上别的片段</b>：「① 剪辑」右上角「拼上后面的片段」。</li><li>「往前看」「往后看」能看片段外面，觉得该包进来就把线拖过去。改了会自动保存，改乱了点「恢复 AI 的范围」。</li></ul>
+
+<h2 id="text">改字、标说话人</h2>
+<img class="half" src="images/lines.jpg" alt="转写与说话人" style="max-width:420px">
+<ul><li><b>改字</b>：双击句子，<kbd>Enter</kbd> 保存，<kbd>Tab</kbd> 保存并跳到下一句。</li><li><b>标说话人</b>：点一下句子，按数字键 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>……对应上面列出来的人。字幕颜色跟着变。</li><li><b>这句不上字幕</b>：按 <kbd>D</kbd>。漏了一句：鼠标移上去点「+ 补」。</li><li>顶栏「本场成员」勾上这场有谁，自动认人就只在这几位里挑。</li><li>「AI 校对…」让模型只看这一条，挑出错字和他 / 她 / 它，一条条由你决定改不改。第一次用要先在设置第 9 步选个模型。</li><li>一段话没识别出来：点「重转这一段…」。</li></ul>
+
+<h2 id="title">标题、简介、标签</h2>
+<img src="images/titles.jpg" alt="标题候选">
+<p>通过以后点下面的「② 标题与出片」。没有标题就点「生成标题」。</p>
+<ul><li>几种写法一起给：概括、原话复述、关键原话、简短。每条下面是它依据的原话，鼠标移上去，右边转写会标出是哪几句。</li><li>点一条就填进「最终标题」，也可以自己写。AI 重新起标题不会盖掉你写的。</li><li>「检查标题和简介」让另一个模型核对有没有歪曲、编造数字。</li><li>标题、简介、标签旁边都有「复制」。</li></ul>
+
+<h2 id="cover">封面</h2>
+<p>出片时自动抽几张画面，让看图模型挑一张，把封面字叠上去。不满意的话：</p>
+<ul><li>在下面点别的画面、换字体、换配色，点了马上重画，不用重新出片。</li><li>封面字改完点「只重画封面」。用 <code>/</code> 分行。</li><li>点过的几版都在「封面历史」里，能换回去。</li></ul>
+<h3>封面编辑器</h3>
+<img src="images/cover_edit.jpg" alt="封面编辑器">
+<p>「编辑封面」里每样东西是一层：文字、emoji、表情库里的图、集中线这类特效，都能拖、缩放、旋转。背景也能放大、挪位置、加滤镜，或者换成你自己的图。</p>
+<p>常用的贴纸先在左边「表情库」导入。素材自己准备，用别人画的要先征得同意。</p>
+
+<h2 id="render">出片</h2>
+<img src="images/finish.jpg" alt="出片选项">
+<table><tr><th>选项</th><th>说明</th></tr>
+<tr><td>字幕</td><td>压在画面上，按说话人上色。不压就出得快</td></tr><tr><td>弹幕</td><td>把这段时间的弹幕按原来的时间滚动出来，占画面上半部分</td></tr>
+<tr><td>SC</td><td>主播念 SC 的时候贴一张卡片。贴哪几张在右边「详情」里勾</td></tr><tr><td>字幕位置</td><td>画面底下有别的字时往上抬</td></tr><tr><td>片尾</td><td>每条后面接一段你自己的视频</td></tr></table>
+<p>点「渲染」，做完在「出片记录」里播放或打开文件夹。同一条可以反复出，旧的不会被盖掉。写着「全局」的按钮跟着设置第 7 步走，只想改这一条就点旁边的。</p>
+<p>文件在 <code>data\work\场次\clips\片段编号\</code>：</p>
+<pre><code>clip.mp4      成片            cover.jpg    封面
+clip.srt      字幕            draft.ass    给 Aegisub 精修的字幕草稿
+info.json     标题、简介、标签和各文件的位置</code></pre>
+<p>出片默认自动用独立显卡编码（N 卡 / A 卡 / Intel），没有就用 CPU，设置第 6 步能指定。</p>
+
+<h2 id="topics">话题时间轴</h2>
+<img src="images/timeline.jpg" alt="话题时间轴">
+<p>整场分成一个个话题，边看回放边核对。右边点一个话题就跳过去，「做成片段」把整个话题变成一条候选。AI 选片时起点会往前对齐到话题开头，免得从半句话开始。</p>
+
+<h2 id="live">直播中边录边切</h2>
+<ol><li>装好<a href="https://rec.danmuji.org/">录播姬</a>，加上直播间，打开弹幕录制。</li><li>在设置第 2 步选录播姬的工作目录，把页面上的 Webhook 地址复制到录播姬「设置 → Webhook V2」。</li><li>之后一开录，这边就自动跟着转写、选片，每 5 分钟左右转一块。</li></ol>
+<ul><li>刚看到好玩的：顶栏「切刚才的」，从直播最新处往前切。</li><li>话题还没聊完：点「持续切」，出点会跟着直播往后走，聊完了点「停在这里」。</li><li>等不及转写：片段上点「现在转写这段」。</li><li>左边「看直播」能直接看正在录的画面，往回拖也行。</li></ul>
+
+<h2 id="voice">加说话人、自动认声音</h2>
+<p>自带嘉然、贝拉、乃琳三位的名字和字幕配色。只带这三位，是因为作者目前只做过、测过这三位的音色识别。其他人自己加。</p>
+<h3>加一个说话人</h3>
+<p>设置第 5 步「添加说话人」，填名字、选颜色，点「添加」。审核页面刷新一下，标说话人的菜单里就有了。</p>
+<img class="half" src="images/speaker.jpg" alt="添加说话人">
+<h3>让程序自动认出是谁</h3>
+<p>转写只知道「1 号、2 号在说话」，要它写出名字，得先让它听过这个人的声音。发布包已经认得嘉然、贝拉、乃琳，自己加的人要注册一次：</p>
+<ol><li>找一段这个人说话清楚、没有背景音乐、没人抢话的，在审核页面里把这些句子标成这个人。凑够 30 秒以上，一两分钟更准。</li><li>在程序文件夹里打开命令行（资源管理器地址栏输入 <code>cmd</code> 回车），运行：
+<pre><code>asoul-cut voiceprint enroll-clip "D:\录播\某场.flv" --ids c01</code></pre>
+<code>c01</code> 是你标的那条片段的编号，不写 <code>--ids</code> 就用整场标过的句子。</li><li><code>asoul-cut voiceprint list</code> 看注册了谁。之后处理的录播会自动写上名字，拿不准的标「待定」。</li></ol>
+<p>先在顶栏「本场成员」勾上这场有谁，认得更准。你注册的声纹存在自己电脑上的 <code>data\voiceprints.json</code>，请不要公开分发别人的声纹。从源码跑的不带声纹，这三位的也要自己注册。</p>
+
+<h2 id="style">风格和规则</h2>
+<img src="images/styles.jpg" alt="风格页">
+<ul><li><b>风格</b>决定选什么样的片段、标题什么语气，自带 7 种。复制一份就能改，每一段提示词都看得到全文。</li><li><b>成员常识</b>写在 <code>assets\lore.txt</code>，一行一条，AI 选片和起标题时会参考。</li><li><b>标题样本</b>写在 <code>assets\title_samples.txt</code>，放你喜欢的标题。</li><li><b>违禁词</b>写在 <code>data\banned_words.txt</code>，标题里出现就让模型换说法。</li><li><b>热词</b>在 <code>config.toml</code> 的 <code>[asr] hotwords</code>，写容易听错的名字。</li></ul>
+
+<h2 id="cost">费用</h2>
+<img src="images/usage.jpg" alt="费用统计">
+<p>「运行状态」最下面有每次调用的明细，按官网标价估算，实际以账单为准。图里是一场 2 小时 17 分的直播，出 8 条成片，一共 4.12 元，其中一半多是转写。</p>
+<p>某家欠费了，页面会提醒，正在做的先停在那里。充值后点「已充值，继续」接着做，不用从头来。</p>
+
+<h2 id="storage">存储空间</h2>
+<p>「存储空间」里看每场占了多少。能重新生成的预览、成片可以清掉，审核结果和标题都留着。不要的整场删除会先进回收站。录播原文件程序不会动。</p>
+
+<h2 id="lan">用手机或别的电脑打开</h2>
+<p>默认只有这台电脑能打开。要在同一个局域网里用别的设备：在 <code>config.toml</code> 加上</p>
+<pre><code>[web]
+listen = "0.0.0.0"</code></pre>
+<p>再运行 <code>asoul-cut web password</code> 设一个访问密码，重启程序。没设密码时别的设备一律打不开。别把它直接放到公网上。</p>
+
+<h2 id="trouble">出问题了</h2>
+<p>先看「运行状态」最上面的「可能出了什么问题」，程序能自己查出来的都列在那里，带修法。再看左边「常见问题」，按症状搜。</p>
+<table><tr><th>现象</th><th>先试这个</th></tr>
+<tr><td>双击没反应，或者窗口一闪就没了</td><td>文件夹路径里不要有空格和中文；被杀毒软件拦了就加信任，重新解压</td></tr>
+<tr><td>提示「未知发布者」</td><td>包没有买代码签名证书。核对 Release 页面上的 SHA-256 没问题，点「仍要运行」</td></tr>
+<tr><td>测试 key 报 401</td><td>百炼的国内站 / 国际站选反了</td></tr><tr><td>页面打不开、端口被占</td><td>已经开着一个了；或者在 <code>config.toml</code> 的 <code>[review] port</code> 换个端口</td></tr>
+<tr><td>一大段没有字幕</td><td>右边转写里点「重转这一段…」</td></tr><tr><td>弹幕比画面早或晚</td><td>出弹幕版时调「时间偏移」，同一场的别的片段会跟着用</td></tr></table>
+<p>还不行就到 GitHub 提 Issue，附上 <code>data\logs\</code> 里当天的日志。发之前看一眼里面有没有不想公开的内容。</p>
+
+<h2 id="credits">作者和许可</h2>
+<p>作者：<b>Victor_AZ12</b>（asoul-tech），B 站 <a href="https://space.bilibili.com/3510653">@一个魂在这里</a>。代码按 AGPL-3.0 开源：可以用、可以改，改过再发布或者架成网站给别人用，要把源码一起公开，并保留作者署名。</p>
+<p>用到的开源组件见 <code>THIRD_PARTY.md</code>。这是粉丝自制的工具，和 A-SOUL 官方、哔哩哔哩没有关系；直播画面、声音、角色形象的权利归原权利人。</p>
+</main></div></body></html>

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>话题时间轴</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 颜色、按钮、输入框、左侧导航都在 /ui/theme.css（三套主题）；这里只放这个页面自己的布局 */
+a { text-decoration: none; }
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-width: 0; }
+.topbar select { max-width: 460px; min-height: 36px; font-weight: 600; }
+.topbar .stat { color: var(--dim); font-size: 12px; white-space: nowrap; }
+/* 直播中顶栏多了录到哪、「跳到最新」：一行放下，场次下拉框和右边的标记统计放不下时变窄（统计省略，悬停看全），别把「快捷键」挤到第二行 */
+.app > .topbar { flex-wrap: nowrap; min-width: 0; }
+.topbar > * { flex-shrink: 0; }
+.topbar #recSel { flex: 0 1 auto; min-width: 160px; }
+.topbar #stat, .topbar .sp { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar .sp { flex: 1 1 0; }
+#files { display: inline-flex; gap: 4px; }
+.keyspop { position: fixed; top: 60px; right: 16px; z-index: 35; width: 320px; padding: 12px 14px; display: none; }
+.keyspop.show { display: block; }
+.keyspop table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.keyspop td { padding: 4px 0; vertical-align: top; }
+.keyspop td:first-child { white-space: nowrap; padding-right: 12px; }
+main { display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+.center { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; min-width: 0; min-height: 0; overflow: auto; }
+.player { background: var(--video-bg); border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); height: 46vh; min-height: 240px; display: flex; justify-content: center; flex-shrink: 0; }
+.player video { max-width: 100%; max-height: 100%; }
+/* 时间条：话题色块 / 弹幕热度 / 候选切片，竖线是播放位置和"这里该分开"的标记 */
+.tl { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 0; cursor: pointer; user-select: none; flex-shrink: 0; }
+.tl .row { position: relative; margin: 0 8px; }
+.tl .topics { height: 30px; }
+.tl .heat { height: 26px; display: block; width: calc(100% - 16px); }
+.tl .cands { height: 8px; margin-top: 3px; }
+.tl .blk { position: absolute; top: 0; bottom: 0; border-left: 1px solid #0008; overflow: hidden; font-size: 11px; line-height: 30px;
+  padding-left: 3px; white-space: nowrap; color: #fffd; }
+.tl .blk.cur { outline: 2px solid var(--text); outline-offset: -2px; z-index: 1; }
+.tl .blk.open { background-image: repeating-linear-gradient(45deg, #0000 0 6px, #0004 6px 12px); }
+.tl .blk .mk { position: absolute; left: 0; right: 0; top: 0; height: 3px; }
+/* 候选：按类别上色（颜色和审核页面一样，theme.css 的 --cat-*），重叠的分行（泳道），驳回的变淡 */
+.tl .cand { position: absolute; height: 7px; border-radius: 2px; box-shadow: 0 0 0 1px var(--panel); }
+.tl .cand.none { background: repeating-linear-gradient(135deg, var(--cat-none) 0 3px, transparent 3px 6px) !important; box-shadow: inset 0 0 0 1px var(--cat-none); }
+.tl .cand.rej { opacity: .3; }
+.tl .cand:hover { filter: brightness(1.2); z-index: 2; }
+.tl .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); pointer-events: none; z-index: 3; }
+.tl .split { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--bad-text); z-index: 2; pointer-events: none; }
+.tl .fix { position: absolute; top: -4px; bottom: -2px; width: 2px; background: var(--warn); z-index: 2; pointer-events: none; }
+.now .fixline { color: var(--warn-text); font-size: 13px; margin-top: 4px; }
+.tl .hover { position: absolute; top: -22px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line2);
+  border-radius: 4px; padding: 0 6px; font-size: 12px; white-space: nowrap; pointer-events: none; display: none; z-index: 4; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--dim); margin: 2px 8px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.now .meta { color: var(--dim); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.now h2 { margin: 4px 0 6px; font-size: 20px; }
+.now .sum { color: var(--text2); }
+.now .ref { font-size: 13px; margin-top: 4px; cursor: pointer; color: var(--accent-text); }
+.now .ref:hover { text-decoration: underline; }
+.now .marks { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.now .marks input { flex: 1; min-width: 160px; }
+.kind { font-size: 11px; border-radius: 4px; padding: 0 6px; color: #fff; }
+.side { border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: auto 1fr auto 1fr; min-height: 0; }
+.side h3 { margin: 0; padding: 8px 12px; font-size: 12px; color: var(--dim); font-weight: 500; border-bottom: 1px solid var(--line);
+  display: flex; gap: 8px; align-items: center; white-space: nowrap; min-width: 0; }
+#topicStat { overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.side h3 label { margin-left: auto; font-size: 12px; cursor: pointer; }
+.scroll { overflow: auto; min-height: 0; }
+.ti { display: grid; grid-template-columns: 56px 1fr auto; gap: 6px; padding: 5px 12px; cursor: pointer; border-left: 3px solid transparent; align-items: start; font-size: 13px; }
+.ti:hover { background: var(--panel2); }
+.ti.cur { background: var(--accent-soft); border-left-color: var(--accent); }
+.ti .ts { color: var(--dim); font: 12px var(--mono); padding-top: 1px; }
+.ti .vd { font-size: 11px; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.vd.ok { color: var(--ok-text); background: var(--ok-soft); }
+.vd.bad { color: var(--bad-text); background: var(--bad-soft); }
+.ti.split { color: var(--bad-text); }
+.ti .sub { grid-column: 2 / 4; font-size: 12px; color: var(--dim); }
+.ln { display: grid; grid-template-columns: 56px 1fr; gap: 6px; padding: 2px 12px; font-size: 13px; cursor: pointer; }
+.ln:hover { background: var(--panel2); }
+.ln.cur { background: var(--accent-soft); }
+.ln.bound { border-top: 1px dashed var(--accent-line); margin-top: 4px; padding-top: 4px; }
+.ln .ts { color: var(--dim); font: 12px var(--mono); padding-top: 1px; }
+.ln .who { color: var(--accent-text); }
+.ln .ai { display: block; font-size: 12px; color: var(--ok-text); }
+.empty { padding: 30px; text-align: center; color: var(--dim); }
+.howto { font-size: 12px; color: var(--dim); }
+/* 直播中（正在录的文件）：顶栏录到哪、转写到哪、「跳到最新」 */
+.livestat { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.livestat b { color: var(--text); font-weight: 600; }
+.livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: livep 1.6s infinite; }
+@keyframes livep { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
+</style>
+</head>
+<body>
+<div class="shell fixed">
+<nav class="rail" id="rail" data-page="timeline"></nav>
+<div class="app">
+  <header class="topbar">
+    <h1>话题时间轴</h1>
+    <label class="sr-only" for="recSel">选一场直播</label>
+    <select id="recSel"></select>
+    <span id="files"></span>
+    <span class="livestat hide" id="liveStat"></span>
+    <button id="newCand" title="从现在播放的位置新建一条片段（先给 60 秒），之后在审核页面调入点、出点；AI 漏掉的段落用这个补">＋ 从这里新建片段</button>
+    <span class="stat" id="newMsg"></span>
+    <span class="sp"></span>
+    <span class="stat" id="stat"></span>
+    <button id="keysBtn" class="ghost" title="这个页面的快捷键"></button>
+  </header>
+  <main>
+    <section class="center">
+      <div class="player"><video id="v" controls></video></div>
+      <div class="tl" id="tl">
+        <div class="row topics" id="tlTopics"></div>
+        <canvas class="row heat" id="tlHeat"></canvas>
+        <div class="row cands" id="tlCands"></div>
+        <div class="head" id="tlHead"></div>
+        <div class="hover" id="tlHover"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="box now" id="now"><div class="empty">加载中…</div></div>
+      <div class="howto"><b>这个页面</b>：边看录播回放，边看 AI 把整场分成的话题（上面的色块，下面叠着弹幕热度和候选切片：候选按类别上色、重叠的分几行，点一下从它开头播、双击在审核页面打开），右边是话题列表和跟着播放滚动的转写。
+        用来检查话题分得对不对——定位候选和起标题都参考它；审片段、出成片点左边「审核片段」。还没有话题时右边点「生成」。<br>
+        <b>AI 漏掉的段落</b>（唱跳、名场面）：播到那里点顶上「＋ 从这里新建片段」，或者在当前话题里点「做成片段」（整个话题一条），再去审核页面调入点出点。<br>
+        怎么看分得准不准：按 <kbd>J</kbd> 跳到下一个分界前 8 秒，听话题是不是在色块换颜色的地方换的，再看标题和摘要说得对不对，
+        按 <kbd>1</kbd>~<kbd>4</kbd> 标一下（分得对 / 边界不对 / 摘要不对 / 该并进上一个）。分界早了或晚了：播到真正换话题的那句话按 <kbd>B</kbd>，
+        会记下应该在哪、差了几秒（差一两句话、十秒以内的不用管）；听到换了话题但时间线根本没分开，按 <kbd>S</kbd>。
+        标记存在工作目录的 topics_feedback.json，重新生成时间线后起点没变的话题标记还在。</div>
+    </section>
+    <aside class="side">
+      <h3>话题 <span id="topicStat"></span></h3>
+      <div class="scroll" id="topicList"></div>
+      <h3>转写 <label><input type="checkbox" id="follow" checked> 跟着播放滚动</label></h3>
+      <div class="scroll" id="trans"></div>
+    </aside>
+  </main>
+</div>
+</div>
+<div class="card keyspop" id="keysPop" role="dialog" aria-label="快捷键">
+  <table>
+    <tr><td><kbd>空格</kbd></td><td>播放 / 暂停</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>后退 / 前进 5 秒</td></tr>
+    <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>下一个 / 上一个分界（分界前 8 秒起播）</td></tr>
+    <tr><td><kbd>1</kbd>~<kbd>4</kbd></td><td>标当前话题：分得对 / 边界不对 / 摘要不对 / 该并进上一个</td></tr>
+    <tr><td><kbd>B</kbd></td><td>分界应该在这里</td></tr>
+    <tr><td><kbd>S</kbd></td><td>这里该分开（漏分了）</td></tr>
+  </table>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opt });
+  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).detail || t; } catch (e) {} throw new Error(String(m).slice(0, 300)); }
+  return r.json();
+};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`; };
+const dur = s => { s = Math.round(s); return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`; };
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
+
+const KIND_COLOR = { 开场: '#5b6b8c', 杂谈: '#3d6fb3', 游戏: '#7a4fb5', 唱歌: '#c2577a', 互动: '#2f9a8a', 念SC礼物: '#b88a2e', 下播: '#5b6b8c', 其他: '#5a5f66' };
+const VERDICT_KEYS = ['ok', 'boundary', 'summary', 'merge'];
+const ST_NAME = { approved: '通过', pending: '待定', rejected: '驳回' };
+// 候选的类别颜色：按接口给的类别表顺序取 --cat-1~7，「其他」灰、「未分类」斜纹（和审核页面一样）
+const catColor = name => { const i = (S.catList || []).findIndex(x => x.name === name);
+  return name === '其他' ? 'var(--cat-other)' : i >= 0 && i < 7 ? `var(--cat-${i + 1})` : 'var(--cat-none)'; };
+const catOf = c => c.cat || { name: '未分类', label: '未分类' };
+// 时间：话题、转写、候选都是录播文件内的秒数；界面上显示开播后的时间（加上这个文件比开播晚的 offset）
+const S = { gid: null, parts: [], rid: null, offset: 0, dur: 1, topics: [], tl: null, cands: [], segs: [], heat: [],
+  player: null, cur: -1, curLine: -1 };
+const D = t => t + S.offset;
+
+// ---------- 播放器：mpegts.js 直接播 FLV（加载器 loadMpegts 和公共设置 MPEGTS_CFG 在 /ui/shell.js，审核页面也用）----------
+// at：打开后从哪播（正在录的文件重开播放器时接着播），不给就从头、不自动播
+function openPlayer(rid, at = null) {
+  const v = $('#v');
+  if (S.player) { S.player.destroy(); S.player = null; }
+  if (!window.mpegts || !mpegts.isSupported()) { $('#now').innerHTML = '<div class="empty">这个浏览器播不了 FLV（要支持 MSE 的 Chrome / Edge）</div>'; return; }
+  const p = mpegts.createPlayer({ type: 'flv', url: `/api/recs/${rid}/media` }, { ...MPEGTS_CFG, lazyLoadMaxDuration: 180 });
+  p.on(mpegts.Events.ERROR, (a, b) => toast(`播放出错：${a} ${b}`));
+  p.attachMediaElement(v);
+  // mpegts 的「卡住了就跳到缓冲开头」：往回远跳（K 跳上一个分界）时旧的那段缓冲还没删掉，会把播放位置拽回旧的那段（审核页面也一样摘掉）
+  noStuckJump(p, v);
+  p.load(); S.player = p;
+  v.onloadedmetadata = at == null ? null : () => {
+    v.onloadedmetadata = null;
+    v.currentTime = Math.max(0, Math.min(at, (v.duration || Infinity) - 0.5)); v.play().catch(() => {});
+  };
+}
+const liveNow = () => !!(S.parts.find(p => p.rid === S.rid) || {}).following;
+const seek = t => {
+  const v = $('#v');
+  // 正在录的文件：播放器的时长是打开时的，跳到那以后重开一次（拿新的时长和关键帧索引）
+  if (liveNow() && v.duration > 0 && t > v.duration - 1) { openPlayer(S.rid, Math.min(t, S.dur - 1)); return; }
+  v.currentTime = Math.max(0, Math.min(t, S.dur - 0.5)); if (v.paused) v.play().catch(() => {});
+};
+
+// ---------- 加载 ----------
+async function loadRecs() {
+  const recs = await api('/api/recs');
+  $('#recSel').innerHTML = recs.map(r => `<option value="${r.id}">${esc(r.name)}｜${esc(r.title)}｜${r.start_time.slice(0, 10)}${r.files > 1 ? `（${r.files} 个文件）` : ''}</option>`).join('');
+  if (!recs.length) { $('#now').innerHTML = '<div class="empty">还没有录播</div>'; return; }
+  const q = new URLSearchParams(location.search);
+  S.gid = recs.some(r => r.id === q.get('rec')) ? q.get('rec') : recs[0].id;
+  $('#recSel').value = S.gid;
+  await loadStream(q.get('file'));
+}
+async function loadStream(file) {
+  const d = await api(`/api/streams/${S.gid}`);
+  S.parts = d.parts;
+  S.allCands = d.candidates;
+  S.catList = d.categories || [];
+  const back = document.querySelector('#rail a.nav[href="/"], #rail a.nav[href^="/?rec"]');  // 左边「审核片段」回到这一场
+  if (back) back.href = `/?rec=${S.gid}`;
+  renderFiles();
+  await loadFile(S.parts.some(p => p.rid === file) ? file : S.parts[0].rid);
+}
+function renderFiles() {
+  $('#files').innerHTML = S.parts.length > 1 ? `<span class="seg" role="group" aria-label="录播文件">${S.parts.map(p => `<button data-rid="${p.rid}" title="第 ${p.part} 个录播文件${p.following ? '（正在录）' : ''}">P${p.part}</button>`).join('')}</span>` : '';
+  document.querySelectorAll('#files button').forEach(b => { b.onclick = () => loadFile(b.dataset.rid); b.classList.toggle('on', b.dataset.rid === S.rid); });
+}
+async function loadFile(rid) {
+  const part = S.parts.find(p => p.rid === rid);
+  Object.assign(S, { rid, offset: part.offset, dur: part.duration, cur: -1, curLine: -1 });
+  document.querySelectorAll('#files button').forEach(b => b.classList.toggle('on', b.dataset.rid === rid));
+  history.replaceState(null, '', `?rec=${S.gid}${S.parts.length > 1 ? `&file=${rid}` : ''}`);
+  S.cands = S.allCands.filter(c => c.rid === rid && !c.dropped);
+  const [, segs, heat] = await Promise.all([loadTopics(), api(`/api/recs/${rid}/transcript?t0=0&t1=${S.dur + 10}`),
+    api(`/api/recs/${rid}/heat?t0=0&t1=${S.dur}`).catch(() => ({ heat: [] }))]);
+  S.segs = segs; S.heat = heat.heat || [];
+  renderTimeline(); renderTopicList(); renderTrans(); drawHeat(); renderNow(true); renderLive();
+  openPlayer(rid);
+}
+async function loadTopics() {
+  const t = await api(`/api/recs/${S.rid}/topics`);
+  S.tl = t;
+  // 已结束的话题 + 还没定的（直播中），按开始时间排
+  S.topics = [...t.closed, ...(t.open || []).map(x => ({ ...x, id: null, open: true, refs: [] }))].sort((a, b) => a.start - b.start);
+  spanTopics();
+  return t;
+}
+// 结束时间延到下一个话题开始，中间没有空当；最后一个到文件结尾（直播中文件一直在变长，每次长了重算）
+function spanTopics() { S.topics.forEach((x, i, all) => { x.until = i + 1 < all.length ? all[i + 1].start : Math.max(x.end, S.dur); }); }
+
+// ---------- 直播中：时间轴跟着直播变长 ----------
+// 正在录的文件每 20 秒拿一次场次信息（录到哪、转写到哪、新出的候选、持续切的候选延到哪），时间条按新的长度重画、弹幕热度重拉；
+// 转写又跟上一块（或者跟完了）就重新拉话题和转写。播放器的时长是打开时的：跳到那以后重开一次（seek），播到头提示「跳到最新」
+async function liveTick() {
+  const p0 = S.parts.find(p => p.rid === S.rid);
+  if (!p0 || !p0.following || document.hidden) return;
+  const gid = S.gid, rid = S.rid, nfiles = S.parts.length, d = await api(`/api/streams/${gid}`);
+  if (gid !== S.gid || rid !== S.rid) return;
+  S.parts = d.parts; S.allCands = d.candidates; S.catList = d.categories || S.catList;
+  const p = S.parts.find(x => x.rid === rid) || p0;
+  S.dur = Math.max(S.dur, p.duration || 0);
+  S.cands = S.allCands.filter(c => c.rid === rid && !c.dropped);
+  const heat = await api(`/api/recs/${rid}/heat?t0=0&t1=${S.dur}`).catch(() => null);
+  if (gid !== S.gid || rid !== S.rid) return;
+  if (heat) S.heat = heat.heat || [];
+  if (p.covered !== p0.covered || !p.following) {
+    const [, segs] = await Promise.all([loadTopics(), api(`/api/recs/${rid}/transcript?t0=0&t1=${S.dur + 10}`)]);
+    if (gid !== S.gid || rid !== S.rid) return;
+    S.segs = segs; S.curLine = -1;
+    renderTopicList(); renderTrans(); updateLine();
+    if (!$('#now').contains(document.activeElement)) renderNow(true);  // 正在当前话题里写备注时不重画（会把字冲掉）
+  } else spanTopics();
+  renderTimeline(); drawHeat(); renderLive();
+  if (S.parts.length !== nfiles) renderFiles();  // 断流重连，又新开了一个录播文件
+}
+setInterval(() => liveTick().catch(() => {}), 20000);
+function renderLive() {
+  const p = S.parts.find(x => x.rid === S.rid), el = $('#liveStat');
+  if (!p || !p.following) { el.classList.add('hide'); el.innerHTML = ''; return; }
+  el.classList.remove('hide');
+  el.innerHTML = `<i class="livedot"></i><b>直播中</b> 录到 ${fmt(D(S.dur))}${p.covered != null ? ` · 转写到 ${fmt(D(p.covered))}` : ''}
+    <button class="sm" id="toLive" title="跳到直播最新录到的地方前 10 秒播（话题、转写每几分钟跟上一块，最新的几分钟还没有）">跳到最新</button>`;
+  $('#toLive').onclick = toLive;
+}
+async function toLive() {
+  try { const st = await api(`/api/recs/${S.rid}/live`); S.dur = Math.max(S.dur, st.duration); } catch (e) { /* 用上次拿到的 */ }
+  spanTopics(); renderTimeline(); drawHeat(); renderLive();
+  seek(S.dur - 10);
+}
+const markOf = t => (S.tl.feedback.topics || {})[t.start.toFixed(2)];
+// 人标的"分界应该在这里"：现在的分界比它早（负）还是晚（正）几秒
+const fixDiff = (t, mk) => mk && mk.fix_start != null ? t.start - mk.fix_start : null;
+const fixWord = d => `${d < 0 ? '早' : '晚'}了 ${Math.abs(d).toFixed(0)} 秒`;
+
+// ---------- 时间条 ----------
+const pct = t => `${(t / S.dur * 100).toFixed(3)}%`;
+function renderTimeline() {
+  $('#tlTopics').innerHTML = S.topics.map((t, i) => {
+    const mk = markOf(t);
+    const mc = mk ? (mk.verdict === 'ok' ? 'var(--ok)' : mk.verdict ? 'var(--bad)' : 'var(--warn)') : '';
+    return `<div class="blk ${t.open ? 'open' : ''}" data-i="${i}" style="left:${pct(t.start)};width:${pct(t.until - t.start)};background:${KIND_COLOR[t.kind] || '#5a5f66'}">${mc ? `<span class="mk" style="background:${mc}"></span>` : ''}${esc(t.title)}</div>`;
+  }).join('') + (S.tl.feedback.splits || []).map(x => `<div class="split" style="left:${pct(x.t)}"></div>`).join('')
+    + S.topics.map(t => { const mk = markOf(t); return mk && mk.fix_start != null ? `<div class="fix" style="left:${pct(mk.fix_start)}"></div>` : ''; }).join('');
+  // 候选：泳道是接口按整场分的（重叠的不同行），这个文件里用到的几行挤到一起
+  const used = [...new Set(S.cands.map(c => c.lane ?? 0))].sort((a, b) => a - b), row = Object.fromEntries(used.map((l, i) => [l, i]));
+  $('#tlCands').style.height = `${Math.max(1, used.length) * 9}px`;
+  $('#tlCands').innerHTML = S.cands.map(c => (c.parts && c.parts.length ? c.parts.filter(p => !p.rid || p.rid === S.rid) : [{ s: c.start, e: c.end }])
+    .map(p => { const v = catOf(c); return `<div class="cand ${v.name === '未分类' ? 'none' : ''} ${c.status === 'rejected' ? 'rej' : ''}" data-key="${esc(c.key)}"
+      title="${esc(`${c.id} ${v.label}｜${c.chosen_title || c.title}（${ST_NAME[c.status] || c.status}）；点一下从这条开头播，双击在审核页面打开`)}"
+      style="left:${pct(p.s)};width:${pct(Math.max(p.e - p.s, S.dur / 400))};top:${row[c.lane ?? 0] * 9}px;background:${catColor(v.name)}"></div>`; }).join('')).join('');
+  const kinds = [...new Set(S.topics.map(t => t.kind))];
+  const cats = [...new Set(S.cands.map(c => catOf(c).name))];
+  const catOrder = [...(S.catList || []).map(x => x.name), '未分类'].filter(k => cats.includes(k));
+  $('#legend').innerHTML = kinds.map(k => `<span><i style="background:${KIND_COLOR[k] || '#5a5f66'}"></i>${esc(k)}</span>`).join('')
+    + '<span>｜中间一条：弹幕热度｜下面：候选切片，按类别上色、重叠的分行、驳回的变淡：</span>'
+    + catOrder.map(k => `<span><i style="background:${k === '未分类' ? 'repeating-linear-gradient(135deg, var(--cat-none) 0 2px, transparent 2px 4px)' : catColor(k)}"></i>${esc(k)}</span>`).join('')
+    + '<span>｜色块顶上绿线 = 标了分得对，红线 = 标了有问题；黄竖线 = 你标的"分界应该在这里"，红竖线 = "这里该分开"</span>';
+  if (!S.tl.exists) $('#tlTopics').innerHTML = '<div class="empty" style="padding:6px">还没有话题时间线</div>';
+}
+function drawHeat() {
+  const cv = $('#tlHeat'), w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * devicePixelRatio; cv.height = h * devicePixelRatio;
+  const g = cv.getContext('2d'); g.scale(devicePixelRatio, devicePixelRatio); g.clearRect(0, 0, w, h);
+  if (!S.heat.length) return;
+  const max = Math.max(3, ...S.heat);
+  g.fillStyle = AsoulTheme.color('--warn'); g.globalAlpha = .55; g.beginPath(); g.moveTo(0, h);  // 颜色跟着主题走
+  for (let x = 0; x < w; x++) {
+    const a = Math.floor(x / w * S.dur), b = Math.max(a + 1, Math.floor((x + 1) / w * S.dur));
+    let m = 0; for (let i = a; i < b && i < S.heat.length; i++) m = Math.max(m, S.heat[i]);
+    g.lineTo(x, h - Math.min(1, m / max) * (h - 2));
+  }
+  g.lineTo(w, h); g.closePath(); g.fill();
+}
+const tlTime = e => { const r = $('#tlTopics').getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * S.dur; };
+const candAt = e => { const el = e.target.closest('.cand'); return el ? S.cands.find(c => c.key === el.dataset.key) : null; };
+$('#tl').onclick = e => { const c = candAt(e); seek(c ? c.start : tlTime(e)); };  // 点候选从它开头播
+$('#tl').ondblclick = e => { const c = candAt(e); if (c) location.href = `/?rec=${S.gid}&cand=${encodeURIComponent(c.key)}`; };
+$('#tl').onmousemove = e => {
+  const t = tlTime(e), i = topicAt(t), hv = $('#tlHover'), c = candAt(e);
+  hv.style.display = 'block'; hv.style.left = `${e.clientX - $('#tl').getBoundingClientRect().left}px`;
+  hv.textContent = c ? `${c.id} ${catOf(c).label}｜${c.chosen_title || c.title}（${ST_NAME[c.status] || c.status}，双击打开）`
+    : `${fmt(D(t))}${i >= 0 ? `　${S.topics[i].id ? 'T' + S.topics[i].id : '进行中'}｜${S.topics[i].title}` : ''}`;
+};
+$('#tl').onmouseleave = () => { $('#tlHover').style.display = 'none'; };
+
+// ---------- 当前话题 ----------
+function topicAt(t) { let k = -1; S.topics.forEach((x, i) => { if (x.start <= t + 0.01) k = i; }); return k; }
+function renderNow(force) {
+  const t = $('#v').currentTime || 0, i = topicAt(t);
+  if (!force && i === S.cur) return;
+  S.cur = i;
+  document.querySelectorAll('#tlTopics .blk').forEach(b => b.classList.toggle('cur', +b.dataset.i === i));
+  document.querySelectorAll('#topicList .ti[data-i]').forEach(el => {
+    el.classList.toggle('cur', +el.dataset.i === i);
+    if (+el.dataset.i === i) el.scrollIntoView({ block: 'nearest' });
+  });
+  if (!S.tl.exists) {
+    $('#now').innerHTML = `<div class="empty">这场还没有话题时间线。<br><br><button class="primary" id="gen">生成话题时间线（调云端模型，两小时直播约 1 分钟）</button></div>`;
+    $('#gen').onclick = generate; return;
+  }
+  if (i < 0) { $('#now').innerHTML = '<div class="empty">还没到第一个话题</div>'; return; }
+  const x = S.topics[i], mk = markOf(x) || {};
+  const byId = Object.fromEntries(S.tl.closed.map(c => [c.id, c]));
+  const later = x.id ? S.tl.closed.flatMap(c => (c.refs || []).filter(r => r.topic === x.id).map(r => ({ ...r, from: c }))) : [];
+  $('#now').innerHTML = `
+    <div class="meta"><b>${x.id ? 'T' + x.id : '进行中（还没定）'}</b><span class="kind" style="background:${KIND_COLOR[x.kind] || '#5a5f66'}">${esc(x.kind)}</span>
+      <span>${fmt(D(x.start))} – ${fmt(D(x.until))}（${dur(x.until - x.start)}）</span>
+      <button id="fromStart" title="从这个话题开始前 8 秒播，听分界">听开头的分界</button>
+      ${i + 1 < S.topics.length ? '<button id="toNext" title="跳到下一个话题开始前 8 秒">听结尾的分界 (J)</button>' : ''}
+      <button id="topicCand" title="把这个话题整段新建成一条片段（AI 漏掉的唱歌、跳舞、名场面用这个补），之后在审核页面调入点、出点">做成片段</button></div>
+    <h2>${esc(x.title)}</h2>
+    <div class="sum">${esc(x.summary) || '<span style="color:var(--dim)">（没有摘要）</span>'}</div>
+    ${fixDiff(x, mk) != null ? `<div class="fixline">你标了：这个话题应该从 ${fmt(D(mk.fix_start))} 开始（现在的分界${fixWord(fixDiff(x, mk))}）</div>` : ''}
+    ${(x.refs || []).map(r => `<div class="ref" data-t="${r.t}">↳ ${fmt(D(r.t))} 回扣了 T${r.topic}「${esc((byId[r.topic] || {}).title || '')}」：${esc(r.note)}</div>`).join('')}
+    ${later.map(r => `<div class="ref" data-t="${r.t}">↪ 后面 ${fmt(D(r.t))}（T${r.from.id}「${esc(r.from.title)}」）又回扣了这里：${esc(r.note)}</div>`).join('')}
+    ${x.open ? '' : `<div class="marks">${VERDICT_KEYS.map((k, n) => `<button data-v="${k}" class="${mk.verdict === k ? 'on' : ''}">${n + 1} ${esc(S.tl.verdicts[k])}</button>`).join('')}
+      <button id="fixBtn" title="播放到真正换话题的那句话时按：记下分界应该在哪（离现在最近的那个分界）">B 分界应该在这里</button>
+      <input id="note" placeholder="备注（哪里不对，可以不写）" value="${esc(mk.note || '')}"><button id="saveNote">存备注</button>
+      ${mk.verdict || mk.note ? '<button id="clearMark">撤销标记</button>' : ''}</div>`}`;
+  document.querySelectorAll('#now .ref').forEach(el => el.onclick = () => seek(+el.dataset.t - 3));
+  $('#fromStart').onclick = () => seek(x.start - 8);
+  if ($('#toNext')) $('#toNext').onclick = () => jumpBoundary(1);
+  $('#topicCand').onclick = () => newCand(x.start, x.until, x.title);
+  document.querySelectorAll('#now [data-v]').forEach(b => b.onclick = () => mark(b.dataset.v));
+  if ($('#saveNote')) $('#saveNote').onclick = () => mark(mk.verdict || null);
+  if ($('#fixBtn')) $('#fixBtn').onclick = markBoundary;
+  if ($('#clearMark')) $('#clearMark').onclick = () => mark(null, '');
+  const n = $('#note'); if (n) n.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') mark(mk.verdict || null); };
+}
+// 新建一条片段（人工添加，存进这个录播文件的候选）：之后在审核页面调入点出点、审核、出片。实时模式重算候选时人工添加的照样保留
+async function newCand(start, end, title) {
+  start = Math.max(0, start); end = Math.min(S.dur, Math.max(end, start + 5));
+  let c;
+  try { c = await api(`/api/recs/${S.rid}/cands`, { method: 'POST', body: JSON.stringify({ start: +start.toFixed(2), end: +end.toFixed(2), title: title || '手动添加' }) }); }
+  catch (e) { toast(e.message); return; }
+  try { const d = await api(`/api/streams/${S.gid}`); S.allCands = d.candidates; S.cands = S.allCands.filter(x => x.rid === S.rid && !x.dropped); renderTimeline(); } catch (e) { /* 条带下次刷新再画 */ }
+  $('#newMsg').innerHTML = `<span title="${fmt(D(c.start))}–${fmt(D(c.end))}">已新建 ${esc(c.id)}</span> · <a href="/?rec=${encodeURIComponent(S.gid)}&cand=${encodeURIComponent(`${S.rid}/${c.id}`)}">去审核页面调</a>`;
+  toast(`已新建 ${c.id}`);
+}
+async function mark(verdict, note) {
+  const x = S.topics[S.cur]; if (!x || x.open) return;
+  const body = { start: x.start, verdict, note: note ?? ($('#note') ? $('#note').value : ''), title: x.title };
+  try { S.tl.feedback = await api(`/api/recs/${S.rid}/topics/feedback`, { method: 'PUT', body: JSON.stringify(body) }); }
+  catch (e) { toast(e.message); return; }
+  toast(verdict ? `T${x.id} 标成「${S.tl.verdicts[verdict]}」` : '已保存');
+  renderTimeline(); renderTopicList(); renderNow(true);
+}
+async function markBoundary() {
+  // 改离现在最近的分界：分界早了时是当前话题的起点（已经换了颜色，话还没换），晚了时是下一个话题的起点
+  const t = $('#v').currentTime, i = topicAt(t);
+  const ks = [i, i + 1].filter(k => k > 0 && k < S.topics.length && !S.topics[k].open);
+  if (!ks.length) { toast('附近没有分界'); return; }
+  const k = ks.reduce((a, b) => Math.abs(S.topics[a].start - t) <= Math.abs(S.topics[b].start - t) ? a : b);
+  const x = S.topics[k];
+  if (Math.abs(x.start - t) > 120) { toast('离最近的分界超过 2 分钟：要是这里换了话题但没分开，按 S'); return; }
+  const mk = markOf(x) || {};
+  const body = { start: x.start, verdict: 'boundary', note: mk.note || '', title: x.title, fix_start: t };
+  try { S.tl.feedback = await api(`/api/recs/${S.rid}/topics/feedback`, { method: 'PUT', body: JSON.stringify(body) }); }
+  catch (e) { toast(e.message); return; }
+  toast(`T${x.id}「${x.title}」应该从 ${fmt(D(t))} 开始（现在的分界${fixWord(x.start - t)}）`);
+  renderTimeline(); renderTopicList(); renderNow(true);
+}
+async function addSplit() {
+  const t = $('#v').currentTime;
+  try { S.tl.feedback = await api(`/api/recs/${S.rid}/topics/splits`, { method: 'POST', body: JSON.stringify({ t }) }); }
+  catch (e) { toast(e.message); return; }
+  toast(`记下了：${fmt(D(t))} 这里该分开`); renderTimeline(); renderTopicList(); renderNow(true);
+}
+async function delSplit(t) {
+  S.tl.feedback = await api(`/api/recs/${S.rid}/topics/splits?t=${t}`, { method: 'DELETE' });
+  renderTimeline(); renderTopicList();
+}
+function jumpBoundary(dir) {
+  const t = $('#v').currentTime, i = topicAt(t + 8.5);
+  const k = dir > 0 ? i + 1 : Math.max(0, i - (t + 8 - S.topics[Math.max(i, 0)].start < 3 ? 1 : 0));
+  if (k >= 0 && k < S.topics.length) seek(S.topics[k].start - 8);
+}
+async function generate() {
+  const b = $('#gen'); if (b) { b.disabled = true; b.textContent = '生成中…（约 1 分钟）'; }
+  try { await api(`/api/recs/${S.rid}/topics/run`, { method: 'POST' }); } catch (e) { toast(e.message); return; }
+  const key = `${S.rid}/topics`;
+  const poll = async () => {
+    const j = (await api('/api/jobs')).find(x => x.key === key);
+    if (j && (j.state === 'queued' || j.state === 'running')) { if (b) b.textContent = `生成中… ${j.log.slice(-1)[0] || ''}`; setTimeout(poll, 2000); return; }
+    if (j && j.state === 'error') { toast('生成失败：' + j.log.slice(-1)[0]); if (b) b.disabled = false; return; }
+    if (j && j.state === 'cancelled') { toast('在「运行状态」里取消了，没有生成'); if (b) { b.disabled = false; b.textContent = '生成话题时间线'; } return; }
+    await loadTopics(); renderTimeline(); renderTopicList(); renderTrans(); renderNow(true); toast('话题时间线生成好了');
+  };
+  poll();
+}
+
+// ---------- 右侧：话题列表、转写 ----------
+function renderTopicList() {
+  const fb = S.tl.feedback, marks = Object.values(fb.topics || {});
+  const closed = S.topics.filter(t => !t.open), done = closed.filter(markOf);
+  const ok = done.filter(t => markOf(t).verdict === 'ok').length;
+  $('#stat').textContent = $('#stat').title = S.tl.exists ? `已标 ${done.length}/${closed.length} 个话题：分得对 ${ok}，有问题 ${done.length - ok}；加了 ${(fb.splits || []).length} 处分界`
+    + (marks.length > done.length ? `（另有 ${marks.length - done.length} 条是旧时间线上的标记）` : '') : '';
+  $('#topicStat').innerHTML = S.tl.exists ? `${closed.length} 个 · ${esc(S.tl.model || '')} <button id="regen" title="重新分一次（起点没变的话题标记会保留）" style="padding:0 6px;font-size:11px">重新生成</button>` : '';
+  if ($('#regen')) $('#regen').onclick = () => { $('#now').innerHTML = '<div class="empty"><button class="primary" id="gen">生成话题时间线</button></div>'; generate(); };
+  const rows = S.topics.map((t, i) => ({ t: t.start, html: (() => {
+    const mk = markOf(t), fd = fixDiff(t, mk);
+    const vd = fd != null ? `<span class="vd bad">分界${fixWord(fd)}</span>`
+      : mk && mk.verdict ? `<span class="vd ${mk.verdict === 'ok' ? 'ok' : 'bad'}">${esc(S.tl.verdicts[mk.verdict])}</span>` : (mk && mk.note ? '<span class="vd bad">有备注</span>' : '');
+    return `<div class="ti ${i === S.cur ? 'cur' : ''}" data-i="${i}"><span class="ts">${fmt(D(t.start))}</span>
+      <span><span class="kind" style="background:${KIND_COLOR[t.kind] || '#5a5f66'}">${esc(t.kind)}</span> ${esc(t.title)}${t.open ? '（进行中）' : ''}</span>${vd}
+      ${(t.refs || []).length ? `<span class="sub">↳ 回扣 ${t.refs.map(r => 'T' + r.topic).join('、')}</span>` : ''}</div>`;
+  })() })).concat((fb.splits || []).map(x => ({ t: x.t, html: `<div class="ti split" data-split="${x.t}"><span class="ts">${fmt(D(x.t))}</span><span>✂ 你标的：这里该分开</span><button data-del="${x.t}" style="padding:0 6px;font-size:11px">删掉</button></div>` })))
+    .sort((a, b) => a.t - b.t);
+  $('#topicList').innerHTML = rows.map(r => r.html).join('') || '<div class="empty">没有话题</div>';
+  document.querySelectorAll('#topicList .ti[data-i]').forEach(el => el.onclick = () => seek(S.topics[+el.dataset.i].start));
+  document.querySelectorAll('#topicList .ti[data-split]').forEach(el => el.onclick = e => { if (!e.target.dataset.del) seek(+el.dataset.split - 3); });
+  document.querySelectorAll('#topicList [data-del]').forEach(b => b.onclick = () => delSplit(+b.dataset.del));
+}
+function renderTrans() {
+  const starts = new Set(S.topics.map(t => t.start.toFixed(2)));
+  $('#trans').innerHTML = S.segs.map((s, n) => `<div class="ln ${starts.has(s.s.toFixed(2)) ? 'bound' : ''}" data-n="${n}"><span class="ts">${fmt(D(s.s))}</span>
+    <span>${s.member && s.member !== '待定' ? `<span class="who">${esc(s.member)}：</span>` : ''}${esc(s.t)}${s.ai ? `<span class="ai">AI：${esc(s.ai)}</span>` : ''}</span></div>`).join('')
+    || '<div class="empty">没有转写</div>';
+  document.querySelectorAll('#trans .ln').forEach(el => el.onclick = () => seek(S.segs[+el.dataset.n].s));
+}
+function updateLine() {
+  const t = $('#v').currentTime;
+  let k = -1; for (let n = 0; n < S.segs.length && S.segs[n].s <= t; n++) k = n;
+  if (k === S.curLine) return;
+  const old = document.querySelector(`#trans .ln[data-n="${S.curLine}"]`); if (old) old.classList.remove('cur');
+  S.curLine = k;
+  const el = document.querySelector(`#trans .ln[data-n="${k}"]`);
+  if (el) { el.classList.add('cur'); if ($('#follow').checked) el.scrollIntoView({ block: 'center' }); }
+}
+
+// ---------- 播放进度驱动界面 ----------
+$('#v').addEventListener('timeupdate', () => {
+  const t = $('#v').currentTime;
+  const r = $('#tlTopics'); $('#tlHead').style.left = `${r.offsetLeft + t / S.dur * r.clientWidth}px`;
+  renderNow(false); updateLine();
+});
+$('#v').addEventListener('ended', () => { if (liveNow()) toast('播到打开时录到的地方了：直播还在录，点顶上「跳到最新」接着看'); });
+$('#recSel').onchange = async e => { S.gid = e.target.value; $('#newMsg').textContent = ''; await loadStream(); };
+$('#newCand').onclick = () => { const t = $('#v').currentTime || 0; newCand(t, t + 60, '手动添加'); };
+window.addEventListener('resize', () => { drawHeat(); });
+document.addEventListener('asoul:theme', () => drawHeat());
+$('#keysBtn').innerHTML = `${ico('keyboard')}快捷键`;
+$('#keysBtn').onclick = e => { e.stopPropagation(); $('#keysPop').classList.toggle('show'); };
+document.addEventListener('click', e => { if (!e.target.closest('#keysPop')) $('#keysPop').classList.remove('show'); });
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  const v = $('#v');
+  if (e.key === ' ') { v.paused ? v.play() : v.pause(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { v.currentTime += 5; e.preventDefault(); }
+  else if (e.key === 'j' || e.key === 'J') jumpBoundary(1);
+  else if (e.key === 'k' || e.key === 'K') jumpBoundary(-1);
+  else if (e.key >= '1' && e.key <= '4') mark(VERDICT_KEYS[+e.key - 1]);
+  else if (e.key === 's' || e.key === 'S') addSplit();
+  else if (e.key === 'b' || e.key === 'B') markBoundary();
+});
+loadMpegts().catch(e => toast(e.message)).finally(() => loadRecs().catch(e => toast(e.message)));
+</script>
+</body>
+</html>

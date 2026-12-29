@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>常见问题 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 只用 theme.css 里的变量，三套主题共用 */
+.page { max-width: 1100px; }
+.tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 14px; }
+.tools input { flex: 1; min-width: 220px; }
+.cats { display: flex; gap: 6px; flex-wrap: wrap; }
+.cats button.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.cat { margin: 18px 0 6px; font-size: 15px; font-weight: 600; color: var(--text); }
+details.qa { scroll-margin-top: 12px; margin: 6px 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
+details.qa[open] { border-color: var(--accent-line); }
+details.qa summary { cursor: pointer; padding: 9px 12px; font-size: 14px; font-weight: 600; color: var(--text); list-style: none; display: flex; gap: 8px; }
+details.qa summary::-webkit-details-marker { display: none; }
+details.qa summary::before { content: "▸"; color: var(--text2); flex-shrink: 0; }
+details.qa[open] summary::before { content: "▾"; }
+details.qa .a { padding: 0 14px 12px 30px; font-size: 13px; line-height: 1.75; color: var(--text2); }
+details.qa .a b { color: var(--text); }
+details.qa .a ul, details.qa .a ol { margin: 4px 0; padding-left: 20px; }
+details.qa .a code { font-size: 12px; }
+details.qa .a .where { margin-top: 6px; color: var(--text); }
+details.qa .a .where::before { content: "在哪："; color: var(--accent-text); font-weight: 600; }
+details.qa .a a { color: var(--accent-text); }
+details.qa.hit summary { background: var(--accent-soft); }
+.none { padding: 20px; color: var(--text2); }
+.about { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 14px; font-size: 13px; color: var(--text2);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.about b { color: var(--text); font-weight: 600; }
+@media (max-width: 640px) { details.qa .a { padding-left: 14px; } }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="faq"></nav>
+<main class="page">
+  <div class="page-head"><div><h1>常见问题</h1>
+    <p>按看到的现象找：为什么会这样、怎么修、在哪点。<b>先看「运行状态」页的「可能出了什么问题」</b>——能自己查出来的都列在那儿，每条都链到这里对应的一条。</p></div></div>
+  <div class="about"><span>第一次用、想看完整步骤的，看<a href="/manual" target="_blank" rel="noopener">使用说明书</a>；这里只写出了问题怎么修。</span></div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="搜：没有字幕、弹幕对不上、提前收尾、端口……" aria-label="搜常见问题">
+    <div class="cats" id="cats" role="group" aria-label="按类别看"></div>
+  </div>
+  <div id="list"></div>
+</main>
+</div>
+<script>
+// 运行状态页「可能出了什么问题」（health.py 的 faq 字段）按 id 链到这里，改 id 要一起改。
+const FAQ = [
+  // ---------- 先看这里 ----------
+  { id: 'health', cat: '先看这里', q: '「运行状态」→「可能出了什么问题」怎么看', k: '体检 要处理 注意 提示 红色 感叹号 重新查',
+    a: `程序自己能查出来的问题都列在那儿：按录播文件分组，每条写着是什么、为什么、<b>怎么办</b>，能一键做的带按钮（「接着跟」「去看看」），「怎么修」链到这一页对应的那一条。
+      <ul><li><b>要处理</b>（红）：不管的话会漏东西，比如跟直播提前收了尾。有这种时左边「运行状态」上亮一个红色的「!」。</li>
+      <li><b>注意</b>（黄）：可能有问题，去看一眼，比如转写只到某个时间、后面没有字。</li>
+      <li><b>提示</b>：告诉你发生过什么，一般不用管，比如录播中途断开重连过、没开弹幕录制。修不了也不用修，会一直列着，过了几天自己不列了。</li></ul>
+      修好以后点右上角「<b>重新查</b>」；右上角还能选看最近 1 / 3 / 7 天的录播。一场有几个录播文件时，标着 P2、P3，里面写的时间和审核页面一样按整场算。
+      <div class="where">左边「运行状态」，服务和任务上面那一块</div>` },
+  // ---------- 字幕和转写 ----------
+  { id: 'unheard', cat: '字幕和转写', q: '有一段有人说话却没字幕', k: '漏了 漏句 没转出来 重转 补漏 空白 没字幕 有一段没有字幕',
+    a: `火山偶尔整段漏掉一段话。开着 VAD 时会自动找出来重送一次（「补漏」）；补漏也没补回来的，转写列表里在那儿标一行「有声音、没转出字」（也可能只是笑声、音乐、游戏声，听一下）。
+      <ul><li>真有人说话：点那一行的「<b>重转这一段…</b>」，只重转这一小段（原来的句子换成新的，不用整份重新转写）。</li>
+      <li>片段里乱了一片：转写上面「<b>重转这一段…</b>」重转这条片段（入点到出点）。</li>
+      <li>一两句：点漏话前面那句的「＋补」自己写上。</li>
+      <li>整个文件都不对：顶栏「转写」→「重新转写」（整份重转，要花钱；旧的留着能换回）。</li></ul>
+      「运行状态」的「可能出了什么问题」里点「去看看」，直接打开那段所在的片段、播到那儿。
+      <div class="where">审核页面右边「转写与说话人」</div>` },
+  { id: 'short-tx', cat: '字幕和转写', q: '转写只到某个时间，后面全没有字', k: '后面没字幕 转写断了 没转完',
+    a: `先播到那儿听一下：后面可能就是没人说话（下播前的等待画面、放歌）。真有人说话：
+      <ul><li>跟直播提前收了尾：见<a href="#idle-end">「跟直播提前收尾了，后面没转写」</a>（「运行状态」里点「接着跟」）。</li>
+      <li>转写中途断了：后面那段用「重转这一段…」，或者顶栏「转写」→「重新转写」。</li></ul>` },
+  { id: 'sub-time', cat: '字幕和转写', q: '字幕和声音差一点（早了 / 晚了）', k: '字幕和声音对不上 字幕对不上 不同步 对不齐 错位 提前 延迟 字幕快 字幕慢 字幕早了 字幕晚了',
+    a: `个别句子早了、晚了：打开「<b>字幕微调</b>」，对着波形拖这一句的起止，拖完马上存。
+      每句说完想多停一会儿再消失：设置页第 5 步「每句说完多停」。
+      <div class="where">审核页面「字幕微调」</div>` },
+  { id: 'retime', cat: '字幕和转写', q: '重新转写以后，片段的范围和字幕对不上了', k: '字幕挪了 跟着挪 不挪 入点 出点 起止 范围不对',
+    a: `AI 挑片段时是照着当时的字幕挑的。现在字幕挪了，<b>没人动过的片段自动跟着挪</b>（起止、多段、念 SC 的时间都挪）。
+      <b>你动过的</b>（审过、改过起止、起过标题……）不自动挪：列表上标「字幕挪了」，打开它直接到「① 剪辑」，那里写着挪了几秒，
+      画面和字幕对不上了点「<b>跟着挪</b>」，画面本来就对的点「<b>不挪</b>」。「恢复 AI 的范围」也是跟着字幕挪过的范围。
+      <div class="where">审核页面「① 剪辑」</div>` },
+  { id: 'no-vad', cat: '字幕和转写', q: '火山漏掉的话没有自动补', k: 'VAD 补漏 漏话',
+    a: `自动补漏要 VAD（可选模块，CPU 就能跑）：设置页最下面「全部模块的状态」里「VAD（补漏段）」是开着的就会补。
+      没装的在切片工具的文件夹里运行 <code>.venv\\Scripts\\python -m pip install -e ".[voice]"</code>，再重启。没装，或者 config.toml 里 <code>[vad] enabled = false</code> 时不补；漏了的用「重转这一段…」或者「＋补」。` },
+  { id: 'short-wav', cat: '字幕和转写', q: '转写用的音频比录播短一截', k: 'audio.wav 音频短',
+    a: `跟直播中途断了，audio.wav 只到断的地方。在「存储空间」里清掉这场的转写音频，再「处理录播」：会重新抽音频、补转后面的。` },
+  // ---------- 说话人 ----------
+  { id: 'add-speaker', cat: '说话人', q: '标说话人的菜单里没有我要的人', k: '添加说话人 加人 新成员 名字 配色 颜色',
+    a: `自带嘉然、贝拉、乃琳三位。其他人在设置页第 5 步「<b>添加说话人</b>」里自己加：填个名字、选个颜色，审核页面刷新一下，标说话人的菜单和「本场成员」里就有了。
+      不要的在同一个地方点「删除」（已经标成这个名字的句子还留着名字）。想自动认声音，再给这个人注册一次声纹（<a href="/manual#voice" target="_blank" rel="noopener">使用说明书里有步骤</a>）。
+      <div class="where">设置页第 5 步</div>` },
+  { id: 'no-names', cat: '说话人', q: '开着声纹，这场却没认出是谁说的', k: '说话人不对 认错人 待定 声纹 是谁说的',
+    a: `上次认人出错了（日志里有）。「处理录播」处理这个文件会再认一次；也可以在审核页面选中句子按数字键标。
+      先在顶栏「本场成员」勾上这场有谁，认得更准。没注册过声纹的人认不出来，只会标「待定」。` },
+  { id: 'wrong-people', cat: '说话人', q: 'AI 把谁做了什么写反了', k: '说话人不对 认错人 人物写反 标题写错人',
+    a: `没开声纹时常见。标题下面「人物写反了？」选这两个人点「对调这两个名字」；或者在转写里选中句子按数字键标对是谁说的，再「重新生成标题」。` },
+  // ---------- 弹幕和 SC ----------
+  { id: 'breaks', cat: '弹幕和 SC', q: '录播中途「断开重连」是什么，怎么知道断过', k: '录播缺了一段 断流 掉线 缺画面 onMetaData txt 断点',
+    a: `录播姬连的直播服务器和它的上级断开又连上时，中间十几二十秒的画面和声音没录到，录播姬把时间接平了，播放时看不出来。
+      录播姬目录里和录播同名的 <code>.txt</code>（开头写「此文件内记录了对应的视频文件中可能存在的问题」）里，每条「收到直播服务器发送的 onMetaData」就是一处，「视频时间」是断在录播的哪里
+      （刚开录那几秒、文件最后一刻记的不算：那是开播 / 下播、换文件时服务器重发的，画面没缺）。
+      <ul><li>弹幕、SC、热度：已经自动按断点对齐到画面（不用调）。</li>
+      <li>.txt 里没记、弹幕却越往后越晚：命令行 <code>asoul-cut dmsync &lt;录播&gt;</code> 能量出来再对齐。</li>
+      <li>经常断：这台电脑连直播服务器的网络不稳，查查同时在下载的东西、Wi-Fi 信号。</li></ul>
+      <div class="where">「运行状态」→「可能出了什么问题」写着每个文件断了几次、大约缺了几秒</div>` },
+  { id: 'dm-late', cat: '弹幕和 SC', q: '弹幕版里弹幕比画面晚、SC 卡片贴晚了', k: '弹幕延迟 弹幕慢 弹幕快 弹幕早 SC晚 弹幕对不上 时间偏移',
+    a: `录播中途断开重连过的，弹幕会<b>自动按断点换算到画面时间</b>（见<a href="#breaks">「录播中途断开重连是什么」</a>），热度、回应 SC、读弹幕、弹幕版、SC 卡片都跟着对齐。
+      还差几秒：出片那一行「弹幕版设置」里调「时间偏移」（正数推后、负数提前；整场共用，调一条这场别的片段一起变，设置页第 4 步的只是没调过的场次的初始值）。
+      <div class="where">审核页面「② 标题与出片」→ 弹幕版设置</div>` },
+  { id: 'no-xml', cat: '弹幕和 SC', q: '没有弹幕热度、没有回应 SC / 读弹幕候选', k: '没有弹幕 弹幕录制 xml',
+    a: `录播姬没开「弹幕录制」（默认是关的），或者 <code>.xml</code> 和 <code>.flv</code> 不在一起 / 改过名。在录播姬设置里打开「弹幕录制」，以后录的就有了。` },
+  { id: 'dm-masked', cat: '弹幕和 SC', q: '录播姬录的弹幕里用户名是打码的', k: '打码 星号 没有 uid 没登录 cookie',
+    a: `录播姬没登录 B 站：在录播姬的「高级设置」里填上 B 站的 Cookie（怎么取看录播姬的说明），以后录的就有了。没登录时读弹幕数「前后几个人发」会不准，画质也只有普通清晰度。` },
+  // ---------- 跟直播和录播姬 ----------
+  { id: 'no-session', cat: '跟直播和录播姬', q: '开播了，审核页面里没有新场次', k: '没反应 没开始跟 webhook 收不到通知',
+    a: `<ul><li>「运行状态」里录播姬接收端是不是绿色、有没有收到事件；</li>
+      <li>录播姬里填的是 <b>Webhook V2</b>（不是 V1），地址和设置页第 2 步显示的一样（端口对不对）；</li>
+      <li>设置页第 2 步的工作目录是不是录播姬真正的工作目录；</li>
+      <li>切片工具开着吗？关着的时候录播姬的通知收不到：再打开时正在录的会自动接着跟，之前录好的在「运行状态」里点「补上」。</li></ul>` },
+  { id: 'idle-end', cat: '跟直播和录播姬', q: '跟直播提前收尾了，后面没转写', k: '跟直播停了 提前结束 收尾 接着跟 后面没候选',
+    a: `跟直播等了一分钟没有新数据（录播姬卡住、硬盘卡住）就当成录完了。之后录播姬又往同一个文件里写了一段的：
+      录播姬说「文件写完」时会自动接着跟；没接上的，「运行状态」的「可能出了什么问题」里有「跟直播提前收尾了」，点「<b>接着跟</b>」（只转后面那段）。
+      「处理录播」处理这个文件也会接着跟后面那段。
+      <div class="where">「运行状态」→ 可能出了什么问题</div>` },
+  { id: 'broken-files', cat: '跟直播和录播姬', q: '提示进度 / 转写文件读不了（断电、强关以后）', k: '断电 停电 强关 蓝屏 文件坏了 json',
+    a: `断电时文件没写完。跟直播的进度（live.json）坏了：重启切片工具会自己按已有的转写接着跟（选片要重新问一遍），不用管。
+      转写（transcript.json）坏了：顶栏「转写」→「重新转写」，或者「处理录播」重新处理。
+      录播信息（meta.json）坏了：这个文件在审核页面里不显示；把它删掉，再「处理录播」选这个录播文件，会重新生成（做好的转写、候选不重做）。
+      候选（candidates.json）、改过的字（transcript_edits.json）坏了：审核页面照样能开，这个文件的候选 / 改的字先不显示（打开这场时会提示）；
+      先把坏的文件另存一份，再「处理录播」重新选片。` },
+  { id: 'follow-stuck', cat: '跟直播和录播姬', q: '跟直播一直显示在跟，转写却不往前走', k: '卡住 不动 等恢复 没进度',
+    a: `看「运行状态」的日志：
+      <ul><li>「等恢复」：火山 / 百炼没钱了、key 不对、连不上——按提醒充值或换 key，点「已充值，继续」。</li>
+      <li>「读 / 写录音出错」：磁盘满了（看「运行状态」的磁盘、「存储空间」清掉能重新生成的），或者文件被别的程序占着。</li></ul>` },
+  { id: 'one-many-files', cat: '跟直播和录播姬', q: '一场直播变成了好几个文件', k: '分段 断流 P2 两个文件 缺了一段',
+    a: `断流重连或开了自动分段。审核页面会把同一场的文件合成一场显示（前一个文件结束后 5 分钟内开始的算同一场），交界处同一话题的候选自动接起来；也可以手动「并入下一条」。
+      下播后几分钟内接着开的另一场（标题换了）单独算一场。两个文件之间缺了一段（硬盘卡住），那一段哪个文件都没有，补不回来。` },
+  // ---------- 启动和页面 ----------
+  { id: 'start-fail', cat: '启动和页面', q: '双击 start_live.cmd，窗口一闪就没了 / 停在报错', k: '打不开 闪退 启动失败 install',
+    a: `先确认：压缩包解压了没有（别在压缩包里直接运行）；双击过 <code>install.cmd</code> 没有（第一次用、更新以后都要跑一次）；杀毒软件有没有拦（把切片工具的目录加进白名单）；
+      <code>config.toml</code> 手动改错了格式的，报错里写着第几行。
+      错误信息也在 <code>data\\logs\\</code> 当天的日志里；打开命令行运行 <code>.venv\\Scripts\\asoul-cut start</code>，报错会留在窗口里。` },
+  { id: 'port-busy', cat: '启动和页面', q: '提示端口 8765 / 8766 被别的程序占着',
+    a: `8765（审核页面）：关掉占用它的程序（可能是另一份切片工具没关）。命令行里 <code>netstat -ano | findstr 8765</code> 最后一列是进程号，到任务管理器「详细信息」里按 PID 找。<br>
+      8766（录播姬接收端）：审核页面照常能用，只是收不到录播姬的通知。到设置页第 2 步换个接收端口、保存、重启，再把录播姬里的 Webhook V2 地址改成新端口。` },
+  { id: 'page-blank', cat: '启动和页面', q: '浏览器没自动打开 / 页面打不开',
+    a: `手动打开 <code>http://127.0.0.1:8765/</code>。打不开就看命令行窗口还在不在、有没有报错。` },
+  { id: 'disk-full', cat: '启动和页面', q: '磁盘快满了 / 工作目录占了好几十 GB', k: '空间不够 清理 删除 硬盘',
+    a: `左边「存储空间」里看每场占了多少：预览、成片、转写音频都能从录播重新做出来，勾上几场清掉就行，审核结果、标题、字幕不动。
+      不要的整场点「删除」会先挪进回收站，能恢复。录播姬目录里的录播这里不删，要自己删。
+      <div class="where">左边「存储空间」</div>` },
+  // ---------- API key 和费用 ----------
+  { id: 'key-test', cat: 'API key 和费用', q: 'key 测试不过 / 报「API key 不对或没权限」', k: '401 45000010 AccessDenied 国内站 国际站',
+    a: `火山 401 / 45000010 是 key 不对或没开通 2.0；百炼 401 是 key 错或站点选反；「连不上」是网络。测试通过了起标题时还报 AccessDenied：多半是这个模型在百炼里没开通或没授权，或者 key 所在站点和设置页选的不一致。
+      <div class="where">设置页第 1 步</div>` },
+  { id: 'outage', cat: 'API key 和费用', q: '火山或百炼没钱了、key 失效了、一直调不通', k: '欠费 余额不足 充值 已充值 继续',
+    a: `不会丢东西：录播姬照常录；跟直播停在断点，「正在做的事」里标「等恢复」；没做成的出片、起标题、处理录播记下来。连不上的先自动重试（跟直播最多等半小时）。
+      「运行状态」最上面的红色提醒写着是哪家、什么问题、去哪充值；充值或换好 key 以后点「已充值，继续」（key 的问题是「已换好 key，继续」），停下的接着做。` },
+  { id: 'cost', cat: 'API key 和费用', q: '运行状态页的费用和账单对不上',
+    a: `工具是按标价估的，没扣免费额度、资源包和缓存折扣；以两家控制台的账单为准。` },
+  // ---------- 剪辑和出片 ----------
+  { id: 'render-slow', cat: '剪辑和出片', q: '出片很慢', k: '出片慢 渲染慢 导出慢 显卡 编码',
+    a: `设置页第 6 步「出片编码」：显示 CPU 的话选「自动」点「检测」，有能用的独显就改用显卡编码。都用不了说明显卡驱动太旧，只能用 CPU。` },
+  { id: 'range-lost', cat: '剪辑和出片', q: '改的入出点没了 / 改乱了', k: '恢复 保存 撤销 起止',
+    a: `改了会自动保存（停手一秒、切到别的候选、点通过之前都会存），「① 剪辑」里写着保存的时间。改乱了点「恢复 AI 的范围」。` },
+];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CATS = [...new Set(FAQ.map(x => x.cat))];
+let cat = '';
+const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+const TEXT = Object.fromEntries(FAQ.map(x => [x.id, (x.q + ' ' + (x.k || '') + ' ' + plain(x.a)).toLowerCase()]));
+// 搜：每个词都在（问题、别的说法 k、回答里）的先列；一条都没有时按「两个字两个字」算有多少对得上（「字幕和声音对不上」这种整句也搜得到），
+// 对上六成以上的按对上多少排。搜出来不多时都展开。
+// 回答在源码里分了行：换行连着中文显示成一个空格，去掉（英文单词不跨行写）
+const tidy = h => h.replace(/\s*\n\s*/g, '');
+const grams = w => { const g = []; for (let i = 0; i + 1 < w.length; i++) g.push(w.slice(i, i + 2)); return g.length ? g : [w]; };
+function score(x, words) {
+  const t = TEXT[x.id];
+  if (words.every(w => t.includes(w))) return 2;
+  const gs = words.flatMap(grams);
+  return gs.filter(g => t.includes(g)).length / gs.length;
+}
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const want = location.hash.slice(1);
+  const pool = FAQ.filter(x => !cat || x.cat === cat).map(x => ({ x, s: words.length ? score(x, words) : 2 }));
+  const exact = pool.filter(p => p.s >= 2);
+  const shown = exact.length ? exact : pool.filter(p => p.s >= 0.6).sort((a, b) => b.s - a.s);
+  const fuzzy = words.length && !exact.length && shown.length;
+  let html = fuzzy ? '<div class="none" style="padding:4px 0 8px">没有完全对上的，下面是意思接近的：</div>' : '';
+  for (const c of CATS) {
+    const xs = shown.filter(p => p.x.cat === c).map(p => p.x);
+    if (!xs.length) continue;
+    html += `<h2 class="cat">${esc(c)}</h2>` + xs.map(x => `<details class="qa${x.id === want ? ' hit' : ''}" id="${x.id}"${x.id === want || (words.length && shown.length <= 4) ? ' open' : ''}>
+      <summary>${esc(x.q)}</summary><div class="a">${tidy(x.a)}</div></details>`).join('');
+  }
+  document.getElementById('list').innerHTML = shown.length ? html : '<div class="none">没搜到。换个说法试试，或者看<a href="/manual" target="_blank" rel="noopener">使用说明书</a>。</div>';
+  document.getElementById('cats').innerHTML = ['', ...CATS].map(c => `<button class="sm${c === cat ? ' on' : ''}" data-c="${esc(c)}">${c ? esc(c) : '全部'}</button>`).join('');
+  if (want) { const el = document.getElementById(want); if (el) el.scrollIntoView({ block: 'start' }); }
+}
+document.getElementById('q').addEventListener('input', () => { if (location.hash) history.replaceState(null, '', location.pathname); render(); });
+document.getElementById('cats').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; render(); });
+window.addEventListener('hashchange', () => { document.getElementById('q').value = ''; cat = ''; render(); });
+render();
+</script>
+</body>
+</html>

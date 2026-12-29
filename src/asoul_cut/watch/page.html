@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>看直播</title>
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="/ui/theme.css">
+<style>
+/* .ovl 的 display: flex、按钮的 inline-flex 会盖掉浏览器默认的 [hidden]，不加这条遮罩、按钮设了 hidden 也藏不掉 */
+[hidden] { display: none !important; }
+main { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+h1 { font-size: 20px; margin: 0; }
+.grow { flex: 1; }
+.sub { font-size: 13px; color: var(--dim); }
+.rooms { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rtab { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 0; padding: 6px 12px; text-align: left; max-width: 340px; }
+.rtab .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.rtab .tt { font-size: 12px; color: var(--dim); max-width: 310px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent-line); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
+.dot.on { background: var(--bad); animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.player { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.stage { position: relative; aspect-ratio: 16 / 9; background: var(--video-bg, #000); display: flex; }
+.stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.stage video { cursor: pointer; }
+.ovl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ovl .box { pointer-events: auto; max-width: min(560px, 86%); background: rgba(0, 0, 0, .66); color: #fff; border-radius: var(--r);
+  padding: 12px 16px; text-align: center; line-height: 1.7; font-size: 14px; }
+.ovl .box button { margin-top: 8px; }
+.badge-live { position: absolute; left: 12px; top: 10px; background: var(--bad); color: #fff; font-size: 12px; font-weight: 600;
+  padding: 1px 8px; border-radius: 4px; letter-spacing: 1px; }
+.badge-paused { position: absolute; left: 12px; top: 10px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; padding: 1px 8px; border-radius: 4px; }
+.track { position: relative; height: 22px; margin: 8px 14px 0; }
+.track .bar { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.track .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: .85; }
+.track input { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.track input::-webkit-slider-runnable-track { background: transparent; height: 22px; }
+.track input::-moz-range-track { background: transparent; }
+.track input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: 4px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+.track input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+.track input:disabled { cursor: default; }
+.tip { position: absolute; bottom: 24px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--r-sm);
+  font: 12px var(--mono); padding: 1px 6px; white-space: nowrap; pointer-events: none; }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px 10px; }
+.ctl .time { font: 13px var(--mono); color: var(--text2); margin-left: 6px; }
+.ctl input[type=range] { width: 100px; accent-color: var(--accent); }
+.info { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 14px 12px; font-size: 12px; color: var(--dim); }
+.info b { color: var(--text2); font-weight: 500; }
+.lead { color: var(--dim); font-size: 13px; line-height: 1.8; margin: 14px 2px 0; }
+.player:fullscreen { display: flex; flex-direction: column; border: 0; border-radius: 0; }
+.player:fullscreen .stage { flex: 1; aspect-ratio: auto; }
+.player:fullscreen .info { display: none; }
+.empty { border: 1px dashed var(--line2); border-radius: var(--r); }
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; font-size: 13px; }
+.files select { max-width: min(720px, 100%); }
+.files .sub { font-size: 12px; }
+/* 画面上叠弹幕、字幕：弹幕 canvas、字幕一层盖在画面上，点不到（点画面照样是播放 / 暂停） */
+.stage #dmc { pointer-events: none; }
+.subov { position: absolute; pointer-events: none; text-align: center; box-sizing: border-box; padding: 0 .17em;
+  font-family: "Microsoft YaHei", "微软雅黑", sans-serif; font-weight: 700; }
+.subov .subln { color: #fff; line-height: 1.22;
+  text-shadow: calc(var(--o) * -1) 0 0 var(--c), var(--o) 0 0 var(--c), 0 calc(var(--o) * -1) 0 var(--c), 0 var(--o) 0 var(--c),
+    calc(var(--o) * -.7) calc(var(--o) * -.7) 0 var(--c), calc(var(--o) * .7) calc(var(--o) * -.7) 0 var(--c),
+    calc(var(--o) * -.7) calc(var(--o) * .7) 0 var(--c), calc(var(--o) * .7) calc(var(--o) * .7) 0 var(--c); }
+.ovtip { font-size: 12px; color: var(--dim); padding: 0 14px 8px; }
+.ovpanel { margin-top: 10px; padding: 12px 14px; display: grid; grid-template-columns: auto minmax(120px, 260px) auto 1fr; gap: 8px 12px; align-items: center; font-size: 13px; }
+.ovpanel input[type=range] { width: 100%; accent-color: var(--accent); }
+.ovpanel .v { font: 12px var(--mono); color: var(--text2); min-width: 64px; }
+.ovpanel .k { color: var(--dim); font-size: 12px; }
+.ovpanel .full { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* 搜字幕、弹幕 */
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.find input { flex: 1; min-width: 220px; max-width: 520px; }
+.find .sub { font-size: 12px; }
+.findres { margin: -2px 0 10px; max-height: 300px; overflow: auto; padding: 4px; }
+.fr { display: grid; grid-template-columns: 150px 1fr; gap: 2px 10px; padding: 6px 8px; border-radius: var(--r-sm); cursor: pointer; font-size: 13px; line-height: 1.6; }
+.fr:hover, .fr.on { background: var(--hover); }
+.fr.on { box-shadow: inset 2px 0 0 var(--accent); }
+.fr .tm { font: 12px/1.6 var(--mono); color: var(--text2); }
+.fr .tm .sub { font-family: var(--font); }
+.fr .tx { word-break: break-all; }
+.fr .tx .chip { margin-right: 4px; vertical-align: 1px; }
+.fr .k { color: var(--dim); }
+.fr mark { background: var(--warn-soft); color: var(--warn-text); border-radius: 2px; padding: 0 1px; }
+.fsec { padding: 8px 8px 2px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--text2); }
+.fsec:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
+.fsec .k { color: var(--dim); font-weight: 400; margin-left: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <h1>看直播</h1><span class="chip" id="svc">连接中…</span><span class="grow"></span>
+    <a id="toReview" href="#" class="sub">回到切片工具</a>
+    <button class="ghost sm" id="quit" title="停掉看直播服务（和关掉它的命令行窗口一样，不影响录制和切片）；要再看，在切片工具左边导航点「看直播」">停止看直播服务</button>
+  </div>
+  <div class="rooms" id="rooms" role="tablist" aria-label="直播间"></div>
+  <div class="empty hide" id="none"></div>
+  <div class="files" id="files" hidden>
+    <label for="file">看哪个文件</label><select id="file"></select>
+    <span class="sub" id="fileTip"></span>
+  </div>
+  <div class="find" id="find" hidden>
+    <label class="sr-only" for="findQ">搜字幕、弹幕</label>
+    <input id="findQ" type="search" autocomplete="off" placeholder="搜字幕、弹幕：这个房间最近录的，也认拼音，空格隔开 = 都要有（Ctrl+K）">
+    <span class="seg" id="findKind" role="group" aria-label="搜哪些"><button data-k="all" class="on">全部</button><button data-k="tx">字幕</button><button data-k="dm">弹幕</button></span>
+    <span class="sub" id="findSum"></span>
+    <button class="ghost sm" id="findHide" hidden>收起结果</button>
+  </div>
+  <div class="card findres" id="findRes" role="listbox" aria-label="找到的地方" hidden></div>
+  <section class="player" id="player">
+    <div class="stage" id="stage">
+      <video id="v" playsinline></video>
+      <canvas id="still" hidden></canvas>
+      <canvas id="dmc"></canvas>
+      <div class="subov" id="subov"></div>
+      <span class="badge-live" id="liveBadge" hidden>直播</span>
+      <span class="badge-paused" id="pausedBadge" hidden>已暂停</span>
+      <div class="ovl" id="ovl" hidden><div class="box"><div id="ovlMsg"></div><button class="primary sm" id="ovlBtn" hidden></button></div></div>
+    </div>
+    <div class="track" id="track">
+      <div class="bar"><b id="played"></b></div>
+      <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="进度：选的这个文件从开始录到现在">
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="ctl">
+      <button class="icon" id="pp" title="播放 / 暂停（空格）" aria-label="播放 / 暂停"></button>
+      <button class="sm" id="b30" title="往回 30 秒（Shift + ←）">−30 秒</button>
+      <button class="sm" id="b10" title="往回 10 秒（←）">−10 秒</button>
+      <button class="sm" id="f10" title="往后 10 秒（→）">+10 秒</button>
+      <button class="sm" id="toLive" title="跳回最新（L）">回到直播</button>
+      <span class="time" id="time"></span>
+      <span class="grow"></span>
+      <span class="seg" role="group" aria-label="画面上叠">
+        <button id="subBtn" title="画面上叠字幕（跟直播的转写；比画面晚几分钟，刚说的还没有）（S）">字幕</button>
+        <button id="dmBtn" title="画面上叠弹幕（D）">弹幕</button>
+      </span>
+      <button class="sm ghost" id="ovSet" aria-expanded="false" title="弹幕时间早晚、字号、透明度、速度、显示区域、同屏多少条，字幕大小">弹幕设置</button>
+      <button class="icon ghost" id="mute" title="静音（M）" aria-label="静音"></button>
+      <input type="range" id="vol" min="0" max="1" step="0.01" aria-label="音量">
+      <button class="icon ghost" id="fs" title="全屏（F，双击画面也行）" aria-label="全屏"></button>
+    </div>
+    <div class="ovtip" id="ovTip" hidden></div>
+    <div class="info" id="info"></div>
+  </section>
+  <div class="card ovpanel" id="ovPop" hidden>
+    <label for="oOff">弹幕时间</label><input type="range" id="oOff" min="-30" max="30" step="0.5"><span class="v" id="oOffV"></span>
+    <span class="k">弹幕比画面早了往右拖（推后），晚了往左拖（提前）；每个房间分开记 <button class="ghost sm" id="oOffR">用默认</button></span>
+    <label for="oSize">弹幕字号</label><input type="range" id="oSize" min="0.5" max="2" step="0.1"><span class="v" id="oSizeV"></span><span></span>
+    <label for="oAlpha">不透明度</label><input type="range" id="oAlpha" min="0.2" max="1" step="0.05"><span class="v" id="oAlphaV"></span><span></span>
+    <label for="oSpeed">速度</label><input type="range" id="oSpeed" min="4" max="20" step="1"><span class="v" id="oSpeedV"></span><span class="k">一条从右边走到左边几秒，越小越快</span>
+    <label for="oArea">显示区域</label><input type="range" id="oArea" min="0.25" max="1" step="0.25"><span class="v" id="oAreaV"></span><span class="k">从画面顶上往下占多少，下面留给字幕</span>
+    <label for="oMax">同屏最多</label><input type="range" id="oMax" min="0" max="300" step="10"><span class="v" id="oMaxV"></span><span class="k">太密了调小，排不下的不画</span>
+    <label for="oSub">字幕大小</label><input type="range" id="oSub" min="0.6" max="1.6" step="0.1"><span class="v" id="oSubV"></span><span></span>
+    <div class="full"><button class="ghost sm" id="oReset">都恢复默认</button>
+      <span class="k">只是这个页面怎么看（记在这台电脑的浏览器里），不改出片的弹幕版、字幕。</span></div>
+  </div>
+  <p class="lead">读的是录播目录里正在录的文件，不影响录制和切片。
+    这个房间最近录的文件（断流重连、另起文件分成的几个）一个个列在上面，选哪个看哪个，进度条是选的这个文件；
+    看最新的比录到的晚 3～4 秒，断流了新文件出来自动接上；往回看的放到文件结尾就停，后面还有文件的点一下接着放；放到正在录的地方就接着往下追。
+    暂停就断开、继续从暂停的地方放，「回到直播」跳回正在录的最新的地方。
+    画面上能叠弹幕（录到的弹幕，「弹幕设置」里调早晚、字号、透明度、速度、区域、同屏多少条）和字幕（跟直播的转写，比画面晚几分钟，刚说的还没有；往回看就有了）。
+    上面的搜索框搜这个房间最近录的字幕、弹幕，点一条跳过去（弹幕跳到大家开始刷之前几秒）。
+    快捷键：空格 播放 / 暂停，← → 前后 10 秒（Shift 30 秒），L 回到直播，F 全屏，M 静音，D 弹幕，S 字幕，Ctrl+K 搜索。
+    <span id="idleTip"></span></p>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const v = $('#v');
+const ICO = {
+  play: '<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  mute: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
+  fs: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
+let toastT = 0;
+function toast(m) { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 4000); }
+const two = n => String(n).padStart(2, '0');
+const dur = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`; };
+const clock = t => new Date(t * 1000).toLocaleTimeString('zh-CN', { hour12: false });
+const nowSec = () => Date.now() / 1000;
+
+// ---------- 播放器 mpegts.js（同 review/shell.js：本机那份优先，版本不对去 CDN） ----------
+const MPEGTS_VER = '1.8.2';
+const MPEGTS = [`/vendor/mpegts.js?v=${MPEGTS_VER}`, `https://cdn.jsdelivr.net/npm/mpegts.js@${MPEGTS_VER}/dist/mpegts.js`,
+  `https://unpkg.com/mpegts.js@${MPEGTS_VER}/dist/mpegts.js`, `https://registry.npmmirror.com/mpegts.js/${MPEGTS_VER}/files/dist/mpegts.js`];
+let mpegtsP = null;
+const loadMpegts = () => mpegtsP || (mpegtsP = (async () => {
+  let stale = null;
+  for (const src of MPEGTS) {
+    try {
+      await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+      if (window.mpegts && window.mpegts.version !== MPEGTS_VER) { stale ||= window.mpegts; delete window.mpegts; continue; }
+      if (window.mpegts) return window.mpegts;
+    } catch (e) { /* 换下一个 */ }
+  }
+  if (stale) { window.mpegts = stale; return stale; }
+  throw new Error('加载不了播放器 mpegts.js：网络不通时把 mpegts.js 放到 assets/vendor/mpegts.js');
+})().catch(e => { mpegtsP = null; throw e; }));
+// 都当直播流放（服务器从某个关键帧起一直发）。往回清缓冲：原画 27 Mbps 一分钟就 200 MB，Chrome 视频缓冲才 150 MB 左右
+const CFG = { enableStashBuffer: false, lazyLoad: false, autoCleanupSourceBuffer: true,
+  autoCleanupMaxBackwardDuration: 30, autoCleanupMinBackwardDuration: 15 };
+// 看最新的：缓冲攒多了（起播那个关键帧离得远、录制那边一下来了一大批）1.1 倍速追回来（声调不变），不跳；
+// 录制那边约 2 秒落一批，缓冲在「最少」到「最少 + 2 秒」之间来回：超过 4.5 秒追到 3 秒就停，稳定下来在 2.5～4.5 秒之间
+// （模拟录制实测：原来 5 / 3.5 时比录到的晚 3.7～4.4 秒，缓冲最少 3.6 秒，还有余量）
+const LIVE_CFG = { ...CFG, liveSync: true, liveSyncMaxLatency: 4.5, liveSyncTargetLatency: 3, liveSyncPlaybackRate: 1.1 };
+
+// ---------- 状态 ----------
+const S = { rooms: [], room: null, file: '', polled: 0, lead: 3, first: true, alive: true };
+const P = { mp: null, mode: '', abs0: 0, file: '', token: 0, loaded: false, paused: false, pausedAt: null, errors: 0, retryT: 0,
+  stuck: 0, wait: 0, dragging: false };
+const ROOM_KEY = 'asoul.watch.room', VOL_KEY = 'asoul.volume';
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, x) => { try { localStorage.setItem(k, x); } catch (e) { /* 无痕模式 */ } } };
+
+const room = () => S.rooms.find(r => r.room === S.room) || null;
+const files = r => ((r === undefined ? room() : r) || {}).files || [];
+const fileOf = name => files().find(f => f.name === name) || null;
+const sel = () => fileOf(S.file);
+const newest = r => { const fs = files(r); return [...fs].reverse().find(f => f.writing) || fs[fs.length - 1] || null; };
+const isLiveFile = f => !!f && f.writing && f === newest();
+// 选的这个文件录到哪：还在写的按上次问到的往后推（最多 10 秒）
+const edge = f => (f = f || sel()) ? (f.writing ? f.end + Math.min(nowSec() - S.polled, 10) : f.end) : 0;
+const absNow = () => P.mp ? P.abs0 + v.currentTime : P.pausedAt;
+
+function ovl(msg, btn, fn) {
+  $('#ovl').hidden = !msg;
+  $('#ovlMsg').textContent = msg || '';
+  const b = $('#ovlBtn');
+  b.hidden = !btn;
+  if (btn) { b.textContent = btn; b.onclick = fn; }
+}
+function freeze() {  // 换位置、暂停时把当前画面留着（不然一断开就黑屏）
+  if (!v.videoWidth || v.readyState < 2) return;
+  const c = $('#still');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  try { c.getContext('2d').drawImage(v, 0, 0); c.hidden = false; } catch (e) { /* 画不了就算了 */ }
+}
+function kill() {
+  const mp = P.mp;
+  P.mp = null; P.loaded = false; P.stuck = 0;
+  if (!mp) return;
+  try { mp.pause(); } catch (e) { /* 已经停了 */ }
+  try { mp.unload(); mp.detachMediaElement(); mp.destroy(); } catch (e) { /* 已经拆了 */ }
+}
+function setPP() {
+  const playing = P.mp && !P.paused;
+  $('#pp').innerHTML = svg(playing ? 'pause' : 'play');
+  $('#pp').title = (playing ? '暂停' : '播放') + '（空格）';
+  $('#pausedBadge').hidden = !P.paused;
+}
+
+async function go(opts) {
+  const my = ++P.token;
+  clearTimeout(P.retryT);
+  freeze();
+  kill();
+  P.paused = false; P.pausedAt = null; P.wait = 0;
+  v.playbackRate = 1;
+  setPP();
+  if (!opts.quiet) ovl('连接中…');
+  const q = new URLSearchParams({ room: S.room });
+  if (opts.live) q.set('live', 1);
+  else { q.set('file', opts.file || S.file); if (opts.at != null) q.set('at', Number(opts.at).toFixed(3)); }
+  let d;
+  try {
+    const r = await fetch('/api/seek?' + q);
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) d = { ok: false, msg: d.detail || `出错了（HTTP ${r.status}）` };
+  } catch (e) { d = { ok: false, wait: true, msg: `连不上看直播服务：${e.message}` }; }
+  if (my !== P.token) return;
+  if (d.file && d.file !== S.file) { S.file = d.file; renderFiles(); }
+  if (!d.ok) {
+    P.mode = opts.live ? 'live' : 'shift';
+    P.pausedAt = opts.at ?? P.pausedAt;
+    ovl(d.msg);
+    if (d.wait) P.retryT = setTimeout(() => { if (my === P.token) go({ ...opts, quiet: true }); }, 3000);
+    return;
+  }
+  let mpegts;
+  try { mpegts = await loadMpegts(); } catch (e) { if (my === P.token) ovl(e.message); return; }
+  if (my !== P.token) return;
+  if (!mpegts.getFeatureList().mseLivePlayback) { ovl('这个浏览器放不了（不支持 MSE），换 Edge 或 Chrome'); return; }
+  P.mode = d.live ? 'live' : 'shift'; P.abs0 = d.abs; P.file = d.file; P.loaded = false; P.stuck = 0;
+  const mp = mpegts.createPlayer({ type: 'flv', isLive: true, url: d.url }, d.live ? LIVE_CFG : CFG);
+  P.mp = mp;
+  mp.on(mpegts.Events.ERROR, (type, detail, info) => onErr(my, type, detail, info));
+  mp.on(mpegts.Events.LOADING_COMPLETE, () => { if (my === P.token) P.loaded = true; });
+  mp.attachMediaElement(v);
+  mp.load();
+  setPP();
+  renderInfo();
+  const p = mp.play();
+  if (p && p.catch) p.catch(err => {
+    if (my !== P.token || !err || err.name !== 'NotAllowedError' || !v.paused) return;
+    // 刚打开页面、还没在这个页面上点过：浏览器不让带声音自动播。先静音放着，点一下开声音
+    v.muted = true;
+    v.play().then(() => { if (my === P.token) soundTip(); }).catch(() => {
+      if (my === P.token) ovl('浏览器不让自动播放：点一下开始', '开始看', () => { ovl(''); v.muted = false; v.play().catch(() => {}); });
+    });
+  });
+}
+function soundTip() {
+  P.soundTip = true;
+  ovl('浏览器不让自动带声音播放，先静音放着', '点一下开声音', () => { v.muted = false; });
+}
+
+function onErr(my, type, detail, info) {
+  if (my !== P.token) return;
+  const at = absNow();
+  const why = `${detail || type}${info && info.msg ? '：' + info.msg : ''}`;
+  P.errors += 1;
+  if (P.errors <= 3) {
+    ovl(`播放出错（${why}），重新连接…`);
+    setTimeout(() => { if (my === P.token) (P.mode === 'live' ? go({ live: true }) : go({ at })); }, 1500);
+  } else {
+    kill(); setPP();
+    const hevc = /codec|MediaMSEError/i.test(why) ? '。H.265 的直播要 Edge / Chrome 打开硬件加速才放得了' : '';
+    ovl(`放不了：${why}${hevc}`, '再试一次', () => { P.errors = 0; P.mode === 'live' ? go({ live: true }) : go({ at }); });
+  }
+}
+
+function next() {  // 这个文件放完了：看最新的就再要最新的（断流重连的新文件自动接上）；往回看的停在结尾，后面还有文件给个按钮
+  if (P.mode === 'live') return go({ live: true, quiet: true });
+  const fs = files(), nx = fs[fs.findIndex(f => f.name === P.file) + 1];
+  const at = absNow();
+  P.token += 1;
+  clearTimeout(P.retryT);
+  freeze(); kill();
+  P.paused = true; P.pausedAt = at;
+  setPP();
+  if (nx) ovl(`这个文件放完了。后面还有 ${clock(nx.start)} 起的文件`, '放下一个文件', () => pickFile(nx.name));
+  else ovl('这个文件放完了');
+}
+v.addEventListener('ended', () => { if (P.mp) next(); });
+v.addEventListener('playing', () => {
+  $('#still').hidden = true; P.errors = 0; P.wait = 0;
+  if (P.soundTip && v.muted) soundTip(); else { P.soundTip = false; ovl(''); }
+});
+v.addEventListener('click', () => toggle());
+v.addEventListener('dblclick', () => fullscreen());
+
+function pause() {
+  if (!P.mp) return;
+  P.token += 1;
+  clearTimeout(P.retryT);
+  const at = absNow();
+  freeze();
+  kill();
+  P.paused = true; P.pausedAt = at;
+  ovl('');
+  setPP();
+}
+function play() {
+  const r = room();
+  if (!r) return;
+  if (P.mp) { v.play().catch(() => {}); return; }
+  const f = sel();
+  if (P.pausedAt != null && f) return go({ file: f.name, at: P.pausedAt });
+  if (isLiveFile(f)) return go({ live: true });
+  if (f) go({ file: f.name, at: Number($('#seek').value) || f.start });
+}
+const toggle = () => (P.mp && !P.paused ? pause() : play());
+function seekTo(at) {
+  const f = sel();
+  if (!f || at == null) return;
+  if (isLiveFile(f) && at >= edge(f) - S.lead - 1) return go({ live: true });
+  go({ file: f.name, at: Math.max(f.start, Math.min(at, edge(f))) });
+}
+let nudge = { base: null, d: 0, t: 0 };
+function jump(d) {  // 连按几下 ±10 秒攒在一起跳一次
+  const base = nudge.base ?? absNow();
+  if (base == null) return;
+  nudge.base = base; nudge.d += d;
+  clearTimeout(nudge.t);
+  nudge.t = setTimeout(() => { const at = nudge.base + nudge.d; nudge = { base: null, d: 0, t: 0 }; seekTo(at); }, 350);
+  showTime(base + nudge.d);
+}
+function fullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else $('#player').requestFullscreen().catch(() => {});
+}
+
+// ---------- 画面下面那一条 ----------
+function showTime(a) {
+  const f = sel();
+  if (!f || a == null) { $('#time').textContent = ''; return; }
+  const e = edge(f);
+  let tail;
+  if (P.mode === 'live' && P.mp && !P.paused) tail = '直播';
+  else if (isLiveFile(f)) tail = `比直播晚 ${dur(e - a)}`;
+  else tail = `到这个文件结尾还有 ${dur(e - a)}`;
+  $('#time').textContent = `${clock(a)} · 这个文件第 ${dur(a - f.start)} · ${tail}`;
+}
+function render() {
+  const r = room();
+  const seek = $('#seek');
+  const on = !!r;
+  for (const id of ['#pp', '#b30', '#b10', '#f10']) $(id).disabled = !on;
+  seek.disabled = !on;
+  $('#toLive').disabled = !(r && r.live);
+  const behind = r && r.live && !(P.mode === 'live' && P.mp && !P.paused);
+  $('#toLive').classList.toggle('primary', !!behind);
+  $('#liveBadge').hidden = !(P.mode === 'live' && P.mp && !P.paused);
+  const f = sel();
+  if (!r || !f) { $('#played').style.width = '0'; showTime(null); return; }
+  const lo = f.start, hi = Math.max(edge(f), lo + 1), span = hi - lo;
+  seek.min = lo; seek.max = hi;
+  const a = absNow();
+  if (!P.dragging && a != null) seek.value = a;
+  const cur = P.dragging ? Number(seek.value) : a;
+  $('#played').style.width = cur == null ? '0' : `${Math.max(0, Math.min(100, (cur - lo) / span * 100))}%`;
+  if (nudge.base == null) showTime(P.dragging ? Number(seek.value) : a);
+}
+function renderInfo() {
+  const r = room();
+  if (!r) { $('#info').innerHTML = ''; return; }
+  const bits = [`<span><b>${esc(r.uname || r.room)}</b> · 房间 ${esc(r.room)}</span>`];
+  if (r.title) bits.push(`<span>${esc(r.title)}</span>`);
+  if (r.label) bits.push(`<span>${esc(r.label)}</span>`);
+  if (P.file) bits.push(`<span>正在放 ${esc(P.file)}</span>`);
+  $('#info').innerHTML = bits.join('');
+}
+const mb = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(0.1, n / 1e6).toFixed(1)} MB`;
+function fileLabel(f) {
+  const r = room(), bits = [`${clock(f.start)} 起`, f.writing ? (isLiveFile(f) ? '正在录' : '在写') : `录到 ${clock(f.end)}`,
+    dur(f.end - f.start), mb(f.size)];
+  if (f.title && r && f.title !== r.title) bits.push(f.title);
+  return bits.join(' · ');
+}
+function renderFiles() {
+  const fs = [...files()].reverse(), el = $('#file');
+  $('#files').hidden = !fs.length;
+  const names = fs.map(f => f.name).join('\n');
+  if (el.dataset.names !== names) {
+    el.dataset.names = names;
+    el.innerHTML = fs.map(f => `<option value="${esc(f.name)}" title="${esc(f.name)}"></option>`).join('');
+  }
+  [...el.options].forEach((o, i) => { const t = fileLabel(fs[i]); if (o.textContent !== t) o.textContent = t; });
+  el.value = S.file;
+  const f = sel();
+  $('#fileTip').textContent = fs.length > 1 ? `最近录了 ${fs.length} 个文件` + (f && !isLiveFile(f) && room().live ? '，选的不是正在录的那个' : '') : '';
+}
+$('#file').onchange = e => pickFile(e.target.value);
+function pickFile(name) {
+  const f = fileOf(name);
+  if (!f) return;
+  S.file = name;
+  renderFiles(); render(); renderInfo();
+  if (isLiveFile(f)) go({ live: true }); else go({ file: name, at: f.start });
+}
+function renderRooms() {
+  const el = $('#rooms');
+  el.innerHTML = S.rooms.map(r => {
+    const ago = r.live ? '直播中' : `下播了 · 最后录到 ${clock(r.end)}`;
+    return `<button class="rtab" role="tab" aria-selected="${r.room === S.room}" data-room="${esc(r.room)}" title="${esc(r.title)}">
+      <span class="nm"><span class="dot${r.live ? ' on' : ''}"></span>${esc(r.uname || r.room)}<span class="chip${r.live ? ' bad' : ''}">${ago}</span></span>
+      <span class="tt">${esc(r.title || '')}</span></button>`;
+  }).join('');
+  el.querySelectorAll('.rtab').forEach(b => { b.onclick = () => pick(b.dataset.room); });
+  const none = $('#none');
+  none.classList.toggle('hide', S.rooms.length > 0);
+  if (!S.rooms.length) none.innerHTML = S.hasDir
+    ? '最近 12 小时录播目录里没有录过的直播：录播姬开始录了，这里就能看（几秒刷新一次）'
+    : '还没设置录播目录：到切片工具「设置」页「录播姬」那一步填';
+}
+function pick(id, auto) {
+  if (id === S.room && !auto) return;
+  clearTimeout(P.retryT);
+  P.token += 1;
+  kill();
+  $('#still').hidden = true;
+  P.paused = false; P.pausedAt = null; P.file = ''; P.mode = '';
+  S.room = id;
+  S.file = (newest() || {}).name || '';
+  store.set(ROOM_KEY, id);
+  renderRooms(); renderFiles(); render(); renderInfo(); setPP(); renderOvUi();
+  if (F.q && F.room !== id) findRun();  // 换了房间：同样的字在这个房间重新找
+  const r = room(), f = sel();
+  if (!r || !f) return;
+  if (isLiveFile(f)) go({ live: true });
+  else ovl('这个房间现在没在录：在上面选一个文件、拖下面的进度条回看', '从头看这个文件', () => go({ file: f.name, at: f.start }));
+}
+
+async function pull() {
+  try {
+    const r = await fetch('/api/rooms');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    S.rooms = d.rooms; S.polled = nowSec(); S.lead = d.lead || 3; S.hasDir = d.recorder_dir; S.alive = true;
+    S.sub = d.sub || S.sub; S.dmOffDef = d.dm_offset ?? S.dmOffDef;
+    $('#find').hidden = !S.rooms.length;
+    $('#svc').className = 'chip ok'; $('#svc').textContent = '运行中';
+    $('#toReview').href = d.review + '/';
+    $('#quit').hidden = !d.can_quit;
+    $('#idleTip').textContent = d.idle_min ? `没人看 ${d.idle_min} 分钟这个服务自己退出（不影响录制和切片）。` : '';
+    if (S.first) {
+      S.first = false;
+      const saved = store.get(ROOM_KEY);
+      const live = S.rooms.filter(x => x.live);
+      const pickId = (live.find(x => x.room === saved) || live[0] || S.rooms.find(x => x.room === saved) || S.rooms[0] || {}).room;
+      renderRooms();
+      if (pickId) pick(pickId, true);
+    } else {
+      if (S.room && !room() && S.rooms.length) pick(S.rooms[0].room, true);
+      if (!S.room && S.rooms.length) pick((S.rooms.find(x => x.live) || S.rooms[0]).room, true);
+      if (S.room && room() && !sel()) S.file = (newest() || {}).name || '';
+      renderRooms();
+      renderFiles();
+    }
+    renderInfo();
+  } catch (e) {
+    S.alive = false;
+    $('#svc').className = 'chip bad'; $('#svc').textContent = '连不上（服务停了？）';
+  }
+}
+
+// ---------- 按钮、快捷键 ----------
+$('#pp').onclick = toggle;
+$('#b30').onclick = () => jump(-30);
+$('#b10').onclick = () => jump(-10);
+$('#f10').onclick = () => jump(10);
+$('#toLive').onclick = () => go({ live: true });
+$('#fs').innerHTML = svg('fs');
+$('#fs').onclick = fullscreen;
+const seekEl = $('#seek');
+seekEl.addEventListener('input', () => { P.dragging = true; render(); });
+seekEl.addEventListener('change', () => { P.dragging = false; seekTo(Number(seekEl.value)); });
+seekEl.addEventListener('pointermove', e => {
+  const f = sel();
+  if (!f) return;
+  const box = seekEl.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+  const t = f.start + x * (Math.max(edge(f), f.start + 1) - f.start);
+  const tip = $('#tip');
+  tip.hidden = false; tip.style.left = `${x * 100}%`;
+  tip.textContent = `${clock(t)} · 这个文件第 ${dur(t - f.start)}`;
+});
+seekEl.addEventListener('pointerleave', () => { $('#tip').hidden = true; });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && !$('#find').hidden) {
+    e.preventDefault(); $('#findQ').focus(); $('#findQ').select(); return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  const k = e.key;
+  if (k === ' ' && tag !== 'button') { e.preventDefault(); toggle(); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); jump(e.shiftKey ? -30 : -10); }
+  else if (k === 'ArrowRight') { e.preventDefault(); jump(e.shiftKey ? 30 : 10); }
+  else if (k === 'l' || k === 'L') { if (room() && room().live) go({ live: true }); }
+  else if (k === 'f' || k === 'F') fullscreen();
+  else if (k === 'm' || k === 'M') { v.muted = !v.muted; }
+  else if (k === 'd' || k === 'D') toggleOv('dm');
+  else if (k === 's' || k === 'S') toggleOv('subs');
+});
+
+// 音量：这个页面自己记（和切片工具不同端口，浏览器分开存），没调过是 10%；拖到 0、静音不记
+let vol = 0.1;
+{ const x = parseFloat(store.get(VOL_KEY)); if (x > 0 && x <= 1) vol = x; }
+v.volume = vol; $('#vol').value = vol;
+const setMute = () => { $('#mute').innerHTML = svg(v.muted || v.volume === 0 ? 'mute' : 'vol'); };
+$('#vol').oninput = e => { v.volume = Number(e.target.value); v.muted = false; };
+$('#mute').onclick = () => { v.muted = !v.muted; };
+v.addEventListener('volumechange', () => {
+  setMute();
+  if (!v.muted && P.soundTip) { P.soundTip = false; ovl(''); }
+  $('#vol').value = v.muted ? 0 : v.volume;
+  if (!v.muted && v.volume > 0) store.set(VOL_KEY, String(v.volume));
+});
+setMute();
+
+$('#quit').onclick = async () => {
+  try {
+    const r = await fetch('/api/quit', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    toast(r.ok ? d.message : (d.detail || `出错了（HTTP ${r.status}）`));
+    if (r.ok) { P.token += 1; kill(); setPP(); ovl('看直播服务停了：要再看，在切片工具左边导航点「看直播」'); }
+  } catch (e) { toast(`连不上看直播服务：${e.message}`); }
+};
+
+// ---------- 画面上叠弹幕、字幕----------
+// 弹幕：/api/dm 读录播旁边边录边写的 .xml（文件里的秒、按断点换成了画面时间），往后推「弹幕时间」那么多秒出现；按轨道从右往左走，
+// 排不下的不画（和弹幕网站一样）。字幕：/api/subs 跟直播 / 处理录播的转写（跟直播时比画面晚几分钟）。怎么看记在浏览器里，不改出片。
+const OV_KEY = 'asoul.watch.ov', OFF_KEY = 'asoul.watch.dmoff';
+const OV_DEF = { subs: true, dm: true, size: 1, alpha: 0.85, speed: 10, area: 0.5, max: 0, subSize: 1 };
+const readJson = k => { try { return JSON.parse(store.get(k) || '{}') || {}; } catch (e) { return {}; } };
+const OV = { ...OV_DEF, ...readJson(OV_KEY) };
+const OFFS = readJson(OFF_KEY);  // 每个房间调过的弹幕时间 {房间号: 秒}
+const saveOv = () => store.set(OV_KEY, JSON.stringify(OV));
+const FIXED = 4;  // 顶部弹幕停几秒
+const DM_FONT = '"Microsoft YaHei", "微软雅黑", sans-serif';
+let DM = { file: '', gen: 0, items: [], from: 0, to: 0, busy: false, lay: 0, key: '', lanes: [], top: [], live: [], srvOff: null };
+let SB = { file: '', segs: [], from: 0, to: 0, has: null, cov: null, at: 0, busy: false };
+const dmOff = () => (S.room in OFFS ? OFFS[S.room] : DM.srvOff ?? S.dmOffDef ?? 0);
+// 正在放 / 停着的这个文件的第几秒
+const pf = () => { const f = fileOf(P.file), a = absNow(); return f && a != null ? a - f.start : null; };
+function dmReset(file, q) {
+  const from = Math.max(0, q - Math.max(OV.speed, FIXED) - 2);
+  DM = { ...DM, file, gen: DM.gen + 1, items: [], from, to: from, busy: false, lay: 0, key: '', lanes: [], top: [], live: [] };
+}
+async function dmPull() {
+  if (!OV.dm || DM.busy || !P.file || !S.room) return;
+  const p = pf(), f = fileOf(P.file);
+  if (p == null || !f) return;
+  const q = p - dmOff();  // 这会儿该出现的是第 q 秒发的弹幕
+  if (DM.file !== P.file || q < DM.from - 1 || q > DM.to + 60) dmReset(P.file, q);
+  const t0 = DM.to, t1 = Math.max(q + 60, t0 + 1);
+  if (!f.writing && t0 >= q + 30) return;  // 写完的文件：前面拉够了
+  const my = DM.gen, room = S.room, file = P.file;
+  DM.busy = true;
+  try {
+    const r = await fetch('/api/dm?' + new URLSearchParams({ room, file, t0: t0.toFixed(3), t1: t1.toFixed(3) }));
+    if (!r.ok) return;
+    const d = await r.json();
+    if (my !== DM.gen) return;
+    DM.srvOff = d.offset;
+    for (const [t, x, c, m] of d.items) DM.items.push({ t, x, c, m });
+    let to = t1;
+    if (d.full && d.items.length) to = d.items[d.items.length - 1][0] + 0.001;
+    if (f.writing) to = Math.min(to, Math.max(t0, d.end + 0.001));  // 正在录的：最后一条以后的下次再拉
+    DM.to = to;
+    if (DM.items.length > 8000) {  // 太多了：扔掉早就走完的
+      const keep = q - Math.max(OV.speed, FIXED) - 5, k = DM.items.findIndex(it => it.t >= keep);
+      if (k > 0) { DM.items.splice(0, k); DM.lay = Math.max(0, DM.lay - k); DM.from = keep; }
+    }
+  } catch (e) { /* 下次再拉 */ } finally { if (my === DM.gen) DM.busy = false; }
+}
+function vbox() {  // 画面在 stage 里的位置（视频按比例缩在里面，上下 / 左右可能有黑边）
+  const st = $('#stage'), W = st.clientWidth, H = st.clientHeight, still = $('#still');
+  let vw = v.videoWidth, vh = v.videoHeight;
+  if ((!vw || !P.mp) && !still.hidden && still.width) { vw = still.width; vh = still.height; }
+  if (!vw || !vh) { vw = 16; vh = 9; }
+  const k = Math.min(W / vw, H / vh), w = vw * k, h = vh * k;
+  return { left: (W - w) / 2, top: (H - h) / 2, width: w, height: h, W, H };
+}
+const dmFs = h => Math.max(14, h * 0.036 * OV.size);  // 画面高的 3.6%（B 站网页播放器默认差不多这么大），字号滑块再乘
+function darkColor(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false;
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b < 90;
+}
+// 排轨道：按时间一条条排（和播放位置无关，跳来跳去也一样），滚动的这条追不上前一条、前一条的尾巴进了画面才放；排不下、超过同屏上限的不画
+function dmLayout(ctx, W, H) {
+  const key = [Math.round(W), Math.round(H), OV.size, OV.speed, OV.area, OV.max].join(',');
+  if (key !== DM.key) { DM.key = key; DM.lay = 0; DM.lanes = []; DM.top = []; DM.live = []; }
+  const fs = dmFs(H), lh = fs * 1.25, n = Math.max(1, Math.floor(H * OV.area / lh)), dur = OV.speed, gap = fs * 0.8;
+  ctx.font = `bold ${fs}px ${DM_FONT}`;
+  for (; DM.lay < DM.items.length; DM.lay++) {
+    const it = DM.items[DM.lay];
+    it.w = ctx.measureText(it.x).width; it.lane = -1; it.fixed = it.m === 5;
+    if (OV.max > 0) { DM.live = DM.live.filter(e => e > it.t); if (DM.live.length >= OV.max) continue; }
+    if (it.fixed) {
+      let k = 0; while (k < n && (DM.top[k] ?? -1e9) > it.t) k++;
+      if (k >= n) continue;
+      DM.top[k] = it.t + FIXED; it.lane = k; if (OV.max > 0) DM.live.push(it.t + FIXED);
+      continue;
+    }
+    it.sp = (W + it.w) / dur;
+    let k = 0;
+    for (; k < n; k++) {
+      const a = DM.lanes[k];
+      if (!a || ((it.t - a.t) * a.sp >= a.w + gap && (a.t + dur - it.t) * it.sp <= W)) break;
+    }
+    if (k >= n) continue;
+    DM.lanes[k] = it; it.lane = k; if (OV.max > 0) DM.live.push(it.t + dur);  // 同屏上限：记着每条什么时候走完
+  }
+  return { fs, lh };
+}
+function drawOv() {
+  const c = $('#dmc'), b = vbox(), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(b.W * dpr) || c.height !== Math.round(b.H * dpr)) { c.width = Math.round(b.W * dpr); c.height = Math.round(b.H * dpr); }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, b.W, b.H);
+  const p = pf(), show = !!P.file && p != null && (P.mp || P.paused);
+  if (OV.dm && show && DM.file === P.file) {
+    const { fs, lh } = dmLayout(ctx, b.width, b.height), off = dmOff(), dur = OV.speed;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(b.left, b.top, b.width, b.height); ctx.clip();
+    ctx.translate(b.left, b.top);
+    ctx.globalAlpha = OV.alpha; ctx.textBaseline = 'top'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, fs * 0.12);
+    const lo = p - off - Math.max(dur, FIXED);
+    let i = 0, j = DM.items.length;
+    while (i < j) { const m = (i + j) >> 1; if (DM.items[m].t < lo) i = m + 1; else j = m; }
+    for (; i < DM.lay; i++) {
+      const it = DM.items[i], age = p - (it.t + off);
+      if (age < 0) break;
+      if (it.lane < 0) continue;
+      let x;
+      if (it.fixed) { if (age > FIXED) continue; x = (b.width - it.w) / 2; } else { if (age > dur) continue; x = b.width - age * it.sp; }
+      const y = fs * 0.2 + it.lane * lh;
+      ctx.strokeStyle = darkColor(it.c) ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.75)';
+      ctx.strokeText(it.x, x, y);
+      ctx.fillStyle = it.c || '#fff';
+      ctx.fillText(it.x, x, y);
+    }
+    ctx.restore();
+  }
+  drawSubs(b, show ? p : null);
+}
+async function subPull() {
+  if (!OV.subs || SB.busy || !P.file || !S.room) return;
+  const p = pf(), f = fileOf(P.file);
+  if (p == null || !f) return;
+  const stale = SB.file !== P.file || p < SB.from + 5 || p > SB.to - 60 || (f.writing && Date.now() - SB.at > 20000);
+  if (!stale) return;
+  const room = S.room, file = P.file, t0 = Math.max(0, p - 60), t1 = p + 600;
+  SB.busy = true;
+  try {
+    const r = await fetch('/api/subs?' + new URLSearchParams({ room, file, t0: t0.toFixed(3), t1: t1.toFixed(3) }));
+    if (!r.ok) return;
+    const d = await r.json();
+    if (file !== P.file) return;
+    SB = { file, segs: d.segs, from: t0, to: t1, has: d.has, cov: d.covered, at: Date.now(), busy: false };
+  } catch (e) { /* 下次再拉 */ } finally { SB.busy = false; }
+}
+const HOLD = 0.8;  // 说完多停一会儿（和成片差不多）
+function drawSubs(b, p) {
+  const ov = $('#subov');
+  const put = h => { if (ov._h !== h) { ov.innerHTML = h; ov._h = h; } };
+  const tip = $('#ovTip');
+  let why = '';
+  if (OV.subs && p != null && SB.file === P.file) {
+    if (SB.has === false) why = '字幕：这个文件没有转写（没跟直播、也没处理过），叠不了字幕';
+    else if (SB.cov != null && p > SB.cov + 1) why = `字幕：转写到这个文件第 ${dur(SB.cov)}，这里还没转写（跟直播的转写攒够一块才转，比画面晚几分钟；往回看就有了）`;
+  }
+  if (tip.textContent !== why) tip.textContent = why;
+  tip.hidden = !why;
+  if (!OV.subs || p == null || SB.file !== P.file) { put(''); return; }
+  const size = b.height * 0.055 * OV.subSize;
+  ov.style.left = `${b.left}px`; ov.style.width = `${b.width}px`;
+  ov.style.bottom = `${b.H - b.top - b.height + b.height * 0.045}px`;
+  ov.style.fontSize = `${size}px`;
+  const now = SB.segs.filter(s => p >= s.s && p < s.e + HOLD).slice(-2);
+  const cols = (S.sub || {}).colors || {}, other = (S.sub || {}).other || '#606060';
+  put(now.map(s => {
+    const col = s.m ? (cols[s.m] || other) : (cols['通用'] || '#292929');
+    return `<div class="subln" style="--c:${esc(col)};--o:${Math.max(1, size * 0.07).toFixed(1)}px">${esc(s.t)}</div>`;
+  }).join(''));
+}
+(function ovLoop() { drawOv(); requestAnimationFrame(ovLoop); })();
+setInterval(() => { dmPull(); subPull(); }, 1000);
+
+// 两个开关、设置面板
+function renderOvUi() {
+  for (const [id, k] of [['#subBtn', 'subs'], ['#dmBtn', 'dm']]) {
+    $(id).classList.toggle('on', !!OV[k]); $(id).setAttribute('aria-pressed', OV[k] ? 'true' : 'false');
+  }
+  const pct = x => `${Math.round(x * 100)}%`;
+  const off = dmOff(), mine = S.room in OFFS;
+  const vals = { oOff: off, oSize: OV.size, oAlpha: OV.alpha, oSpeed: OV.speed, oArea: OV.area, oMax: OV.max, oSub: OV.subSize };
+  for (const [id, x] of Object.entries(vals)) { const el = $('#' + id); if (document.activeElement !== el) el.value = x; }
+  $('#oOffV').textContent = `${off > 0 ? '推后 ' : off < 0 ? '提前 ' : ''}${Math.abs(off)} 秒`;
+  $('#oOffR').hidden = !mine;
+  $('#oOffR').title = `回到默认：${DM.srvOff ?? S.dmOffDef ?? 0} 秒（这场在审核页面调过的，没调过是设置页的）`;
+  $('#oSizeV').textContent = pct(OV.size); $('#oAlphaV').textContent = pct(OV.alpha);
+  $('#oSpeedV').textContent = `${OV.speed} 秒`; $('#oAreaV').textContent = pct(OV.area);
+  $('#oMaxV').textContent = OV.max ? `${OV.max} 条` : '不限'; $('#oSubV').textContent = pct(OV.subSize);
+}
+function toggleOv(k) {
+  OV[k] = !OV[k]; saveOv(); renderOvUi();
+  if (k === 'dm' && OV.dm) DM.file = '';  // 重新开：从现在的位置重新拉
+  if (k === 'subs' && OV.subs) SB.file = '';
+}
+$('#subBtn').onclick = () => toggleOv('subs');
+$('#dmBtn').onclick = () => toggleOv('dm');
+$('#ovSet').onclick = () => {
+  const p = $('#ovPop'); p.hidden = !p.hidden; $('#ovSet').setAttribute('aria-expanded', p.hidden ? 'false' : 'true');
+  $('#ovSet').classList.toggle('on', !p.hidden);
+  renderOvUi();
+  if (!p.hidden) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+for (const [id, k] of [['oSize', 'size'], ['oAlpha', 'alpha'], ['oSpeed', 'speed'], ['oArea', 'area'], ['oMax', 'max'], ['oSub', 'subSize']]) {
+  $('#' + id).addEventListener('input', e => { OV[k] = Number(e.target.value); saveOv(); renderOvUi(); });
+}
+$('#oOff').addEventListener('input', e => {
+  if (!S.room) return;
+  OFFS[S.room] = Number(e.target.value); store.set(OFF_KEY, JSON.stringify(OFFS)); renderOvUi();
+});
+$('#oOffR').onclick = () => { delete OFFS[S.room]; store.set(OFF_KEY, JSON.stringify(OFFS)); renderOvUi(); };
+$('#oReset').onclick = () => {
+  Object.assign(OV, OV_DEF, { subs: OV.subs, dm: OV.dm }); saveOv();
+  if (S.room) { delete OFFS[S.room]; store.set(OFF_KEY, JSON.stringify(OFFS)); }
+  renderOvUi();
+};
+renderOvUi();
+
+// ---------- 搜字幕、弹幕，跳过去----------
+// /api/search：这个房间最近录的每个文件的转写（叠了人工改字）和弹幕，弹幕命中的扎成堆、一堆一条（search.py）；点一条换到那个文件、跳过去
+// 也按拼音找：每条带 lv 档次（原字 > 拼音相同 > 拼音缩写 > 读音相近），后端按档次再按时间排好，这里按档次分开列。
+const F = { q: '', room: null, kind: 'all', items: [], total: {}, lv: {}, terms: [], notx: [], seq: 0, on: -1, t: 0, open: false };
+const FIND_LV = [
+  ['原字', ''],
+  ['拼音相同', '读音一样、字不一样（转写、弹幕常写成同音字）；打的全拼对上的也在这'],
+  ['拼音缩写', '打的拼音字母里有首字母（jran、jiar 这种），容易对上别的词'],
+  ['读音相近', '平翘舌、前后鼻音不分（琳 / 玲、是 / 四），最宽的一档'],
+];
+// 把命中的地方标出来：位置是后端算好的（hl：原文里第几个字到第几个字，按字算；拼音命中的页面算不了）
+function hlSpans(text, spans) {
+  const chars = [...String(text ?? '')], on = new Array(chars.length).fill(false);
+  for (const [a, b] of spans || []) for (let k = a; k < b && k < chars.length; k++) on[k] = true;
+  let out = '', open = false;
+  chars.forEach((c, i) => { if (on[i] !== open) { out += on[i] ? '<mark>' : '</mark>'; open = on[i]; } out += esc(c); });
+  return out + (open ? '</mark>' : '');
+}
+async function findRun() {
+  clearTimeout(F.t);
+  const q = $('#findQ').value.trim(), seq = ++F.seq;
+  F.q = q; F.room = S.room; F.on = -1;
+  if (!q || !S.room) { Object.assign(F, { items: [], total: {}, lv: {}, terms: [], notx: [], open: false }); renderFind(); return; }
+  $('#findSum').textContent = '在找…（第一次要把弹幕读一遍，几秒）';
+  try {
+    const r = await fetch('/api/search?' + new URLSearchParams({ room: S.room, q }));
+    const d = await r.json().catch(() => ({}));
+    if (seq !== F.seq) return;
+    if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    Object.assign(F, { items: d.items || [], total: d.total || {}, lv: d.lv || {}, terms: d.terms || [], notx: d.notx || [], open: true });
+  } catch (e) {
+    if (seq === F.seq) { Object.assign(F, { items: [], open: false }); renderFind(); $('#findSum').textContent = `没找成：${e.message}`; }
+    return;
+  }
+  renderFind();
+}
+const findRows = () => F.items.filter(x => F.kind === 'all' || (F.kind === 'tx' ? x.k === 'tx' : x.k !== 'tx'));
+function renderFind() {
+  const rows = findRows(), tt = F.total, el = $('#findRes');
+  const cut = Object.entries(tt).some(([k, n]) => n > F.items.filter(x => x.k === k).length);
+  let sum = '';
+  if (F.q) {
+    const py = Object.entries(F.lv || {}).filter(([k]) => +k > 0).map(([k, n]) => `${(FIND_LV[+k] || ['?'])[0]} ${n} 处`).join('、');
+    sum = F.items.length ? [`字幕 ${tt.tx || 0} 句`, `弹幕 ${tt.dm || 0} 处`, tt.sc ? `SC ${tt.sc} 条` : ''].filter(Boolean).join(' · ')
+      + (py ? `（按拼音找到的：${py}，排在后面）` : '')
+      + (cut ? '（太多了，只列了一部分：多加个词缩小范围）' : '') : `没找到「${F.q}」`;
+    if (F.notx.length) sum += `；${F.notx.length} 个文件没有转写，只搜了弹幕`;
+  }
+  $('#findSum').textContent = sum;
+  $('#findHide').hidden = !F.items.length;
+  $('#findHide').textContent = F.open ? '收起结果' : '展开结果';
+  el.hidden = !F.items.length || !F.open;
+  const many = files().length > 1, lvs = new Set(rows.map(x => x.lv || 0));
+  let prev = -1;
+  el.innerHTML = rows.map((x, i) => {
+    const f = fileOf(x.file), lv = x.lv || 0;
+    let head = '';
+    if (lv !== prev && (lvs.size > 1 || lv > 0)) {
+      const [name, tip] = FIND_LV[lv] || ['', ''];
+      const shown = rows.filter(y => (y.lv || 0) === lv).length, all = F.kind === 'all' ? +(F.lv || {})[lv] || 0 : 0;
+      head = `<div class="fsec">${name}<span class="k">${shown} 处${all > shown ? `（一共 ${all} 处，列不下）` : ''}${tip ? ` · ${tip}` : ''}</span></div>`;
+    }
+    prev = lv;
+    let kind, body;
+    if (x.k === 'tx') {
+      kind = '<span class="chip ok">字幕</span>';
+      body = `${x.who ? `<b>${esc(x.who)}</b>：` : ''}${hlSpans(x.x, x.hl)}`;
+    } else if (x.k === 'sc') {
+      kind = '<span class="chip warn">SC</span>';
+      body = `<b>${esc(x.who)}</b> ¥${esc(x.v)}：${hlSpans(x.x, x.hl)}`;
+    } else {
+      kind = `<span class="chip accent">弹幕${x.n > 1 ? ` ${x.n} 条` : ''}</span>`;
+      body = x.xs.map(([s, n, hl]) => `${hlSpans(s, hl)}${n > 1 ? `<span class="k"> ×${n}</span>` : ''}`).join('<span class="k"> · </span>')
+        + (x.n > 1 ? `<span class="k">（${Math.max(1, Math.round(x.t1 - x.t))} 秒里）</span>` : x.who ? `<span class="k"> —— ${esc(x.who)}</span>` : '');
+    }
+    const where = f ? `第 ${dur(x.at)}${many ? `<br><span class="sub">${clock(f.start)} 起的文件</span>` : ''}` : '<span class="sub">文件不在列表里了</span>';
+    return `${head}<div class="fr${i === F.on ? ' on' : ''}" role="option" data-i="${i}" title="点一下跳过去">
+      <span class="tm">${clock(x.abs)} · ${where}</span><span class="tx">${kind}${body}</span></div>`;
+  }).join('');
+  el.querySelectorAll('.fr').forEach(r => r.onclick = () => { F.on = +r.dataset.i; paintFind(); findGo(rows[F.on]); });
+}
+function paintFind() {
+  document.querySelectorAll('#findRes .fr').forEach(r => r.classList.toggle('on', +r.dataset.i === F.on));
+  document.querySelector('#findRes .fr.on')?.scrollIntoView({ block: 'nearest' });
+}
+function findGo(x) {
+  if (!x) return;
+  if (F.room !== S.room) { toast('换了房间：重新搜一下'); return; }
+  const f = fileOf(x.file);
+  if (!f) { toast('这个文件不在列表里了（超过 12 小时、挪走了）'); return; }
+  if (S.file !== x.file) { S.file = x.file; renderFiles(); renderInfo(); }
+  seekTo(x.abs);
+}
+$('#findQ').addEventListener('input', () => { clearTimeout(F.t); F.t = setTimeout(findRun, 400); });
+$('#findQ').addEventListener('keydown', e => {
+  const rows = findRows();
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) {
+    e.preventDefault();
+    if (!F.open) { F.open = true; renderFind(); }
+    F.on = Math.max(0, Math.min(rows.length - 1, F.on + (e.key === 'ArrowDown' ? 1 : -1)));
+    paintFind();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (F.on >= 0 && rows[F.on] && $('#findQ').value.trim() === F.q && F.room === S.room) findGo(rows[F.on]); else findRun();
+  } else if (e.key === 'Escape') { $('#findQ').blur(); }
+});
+$('#findHide').onclick = () => { F.open = !F.open; renderFind(); };
+document.querySelectorAll('#findKind button').forEach(b => b.onclick = () => {
+  F.kind = b.dataset.k; F.on = -1;
+  document.querySelectorAll('#findKind button').forEach(x => x.classList.toggle('on', x === b));
+  renderFind();
+});
+
+// 每半秒：画进度条；放完了没收到 ended 的兜底；等数据太久提示一下
+setInterval(() => {
+  render();
+  if (!P.mp || P.paused) return;
+  const b = v.buffered, end = b.length ? b.end(b.length - 1) : 0;
+  const low = end - v.currentTime < 0.3;
+  if (P.loaded && low) { P.stuck += 1; if (P.stuck >= 4) { P.stuck = 0; next(); } } else P.stuck = 0;
+  if (!P.loaded && low && v.readyState < 3) {
+    P.wait += 1;
+    if (P.wait === 16) ovl(P.mode === 'live' ? '等直播数据…（录制那边可能在重连，接上了就接着放）' : '在读录播文件…');
+  }
+}, 500);
+setPP();
+pull();
+setInterval(pull, 3000);
+</script>
+</body>
+</html>

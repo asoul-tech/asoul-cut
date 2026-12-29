@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 颜色、按钮、输入框、左侧导航都在 /ui/theme.css；这里只放这个页面自己的布局 */
+.page { max-width: 920px; }
+input[type=text], input[type=password], input[type=url] { width: 100%; }
+button.big { min-height: 44px; padding: 0 26px; font-size: 15px; }
+.overall { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); margin-bottom: 16px;
+  border: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+.overall.ok { border-color: var(--ok-line); background: var(--ok-soft); }
+.overall.bad { border-color: var(--warn-line); background: var(--warn-soft); }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 20px; margin-bottom: 14px; }
+[data-theme="clean"] .step { box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.step h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+.num { display: inline-flex; width: 24px; height: 24px; border-radius: 12px; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 700; flex-shrink: 0; }
+.pill { font-size: 12px; line-height: 20px; padding: 0 9px; border-radius: 999px; font-weight: normal; background: var(--panel2); color: var(--dim); white-space: nowrap; }
+.pill.ok { color: var(--ok-text); background: var(--ok-soft); }
+.pill.bad { color: var(--bad-text); background: var(--bad-soft); }
+.pill.warn { color: var(--warn-text); background: var(--warn-soft); }
+.desc { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+.grid { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; }
+.grid > select { min-width: 0; max-width: 100%; }
+.grid > label { color: var(--dim); font-size: 13px; }
+.inl { color: var(--dim); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.msg { font-size: 13px; margin-top: 8px; min-height: 1em; white-space: pre-wrap; }
+.msg.ok { color: var(--ok-text); } .msg.bad { color: var(--bad-text); }
+.modes { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+button.mode { flex: 1; min-width: 200px; display: block; text-align: left; white-space: normal; padding: 10px 14px; min-height: 0;
+  border-radius: var(--r-sm); background: var(--panel2); border: 1px solid var(--line2); }
+button.mode.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+button.mode b { display: block; font-size: 14px; }
+button.mode span { color: var(--dim); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+td { padding: 6px; border-top: 1px solid var(--line); vertical-align: top; }
+td.st { white-space: nowrap; width: 52px; }
+#mods td:last-child { overflow-wrap: anywhere; }
+.hide { display: none !important; }
+details summary { cursor: pointer; color: var(--dim); }
+#toast { left: auto; right: 20px; transform: none; max-width: 420px; }
+/* 字幕配色：每行 = 预览（白字 + 描边色，深色底像画面）+ 预设色块 + 取色器 */
+.cols { display: flex; flex-direction: column; gap: 6px; }
+.col { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; }
+.col + .col { border-top: 1px dashed var(--line); }
+.subprev { min-width: 76px; text-align: center; padding: 3px 10px; border-radius: var(--r-sm); background: linear-gradient(#5d6b7d, #343c48);
+  color: #fff; font-weight: 800; font-size: 17px; letter-spacing: 1px;
+  text-shadow: 2px 0 var(--c), -2px 0 var(--c), 0 2px var(--c), 0 -2px var(--c), 1.5px 1.5px var(--c), -1.5px 1.5px var(--c),
+    1.5px -1.5px var(--c), -1.5px -1.5px var(--c), 3px 3px 2px rgba(0, 0, 0, .6); }
+.sws { display: inline-flex; gap: 6px; }
+button.sw { width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid var(--line2); }
+button.sw.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.col .pick { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); cursor: pointer; }
+#sCol input.cpick { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; min-height: 0; padding: 2px; border: 1px dashed var(--line2);
+  border-radius: 50%; background: var(--panel2); cursor: pointer; }
+#sCol input.cpick::-webkit-color-swatch-wrapper { padding: 0; }
+#sCol input.cpick::-webkit-color-swatch { border: none; border-radius: 50%; }
+.col code { font-size: 12px; color: var(--dim); }
+/* 添加说话人：名字 + 颜色，加上就写进 config.toml */
+.addspk { margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--line2); border-radius: var(--r-sm); background: var(--panel2); }
+.addspk .row { margin-top: 0; }
+.addspk input[type=text] { width: 180px; }
+.addspk .desc { margin: 8px 0 0; }
+#sCol { --subfont: "Microsoft YaHei", "微软雅黑", sans-serif; --subweight: 700; }
+.subprev { font-family: var(--subfont); font-weight: var(--subweight); }
+/* 字体、字号、描边：左边选，右边是 1080p 画面缩小的预览（白字 + 成员色描边 + 黑色投影，和出片的 ASS 同一套比例） */
+.look { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin: 4px 0 6px; }
+.lookctl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; align-items: center; flex: 1 1 320px; min-width: 0; }
+.lookctl select { max-width: 100%; }
+.fontrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.fontrow select { min-width: 0; flex: 1 1 200px; }
+.lookbox { position: relative; flex: 0 1 432px; width: 432px; max-width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden;
+  background: radial-gradient(120% 90% at 30% 25%, #8da4b8, #4a5868 55%, #262c35); border: 1px solid var(--line); }
+.lookln { position: absolute; left: 0; right: 0; text-align: center; color: #fff; line-height: 1.22; white-space: nowrap;
+  font-family: var(--subfont); font-weight: var(--subweight); }
+.lookln div { text-shadow: calc(var(--o) * -1) 0 0 var(--c), var(--o) 0 0 var(--c), 0 calc(var(--o) * -1) 0 var(--c), 0 var(--o) 0 var(--c),
+    calc(var(--o) * -.7) calc(var(--o) * -.7) 0 var(--c), calc(var(--o) * .7) calc(var(--o) * -.7) 0 var(--c),
+    calc(var(--o) * -.7) calc(var(--o) * .7) 0 var(--c), calc(var(--o) * .7) calc(var(--o) * .7) 0 var(--c),
+    calc(var(--o) + var(--sh)) calc(var(--o) + var(--sh)) calc(var(--o) * .5) #000; }
+/* 出片编码：每个选项一个按钮，下面一行写这台电脑有没有这块显卡、上次试的结果 */
+#encModes button.mode { flex: 1 1 140px; min-width: 140px; }
+#encModes button.mode:disabled { opacity: .55; cursor: not-allowed; }
+#encModes button.mode span.bad { color: var(--bad-text); }
+#encModes button.mode span.ok { color: var(--ok-text); }
+/* 第 9 步 AI 校对选模型：一行一个，带实测结果；点整行就选上 */
+#pfTab td, #pfTab th { vertical-align: top; text-align: left; padding-right: 14px; }
+#pfTab tr.pick { cursor: pointer; }
+#pfTab tr.pick:hover { background: var(--panel2); }
+#pfTab tr.on { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
+#pfTab .n { white-space: nowrap; }
+#pfTab b.lo { color: var(--ok-text); } #pfTab b.hi { color: var(--bad-text); }
+.pfwrap { overflow-x: auto; }
+/* 第 7 步一排排按钮（压暗、标题 / 封面字的写法各 4 个）：按钮那列按内容宽、说明往右挤，不然后面几个按钮被截掉 */
+#sFin .grid { grid-template-columns: 130px auto minmax(0, 1fr); }
+#sFin .grid > .seg { justify-self: start; }
+#sFin .grid.two { grid-template-columns: 130px minmax(0, 1fr); }
+#sFin .grid.two > label { align-self: start; }
+@media (max-width: 760px) { .grid, #sFin .grid, #sFin .grid.two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="setup"></nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>设置</h1>
+      <p>把切片工具需要的东西一次设好：转写和起标题用的 API key、录播姬、默认风格、弹幕版的默认设置、字幕的字体字号配色和停留时间（也在这里加说话人）、出片编码（CPU 还是显卡）、出片默认（字幕、弹幕、SC、封面压暗、片尾、简介写什么）、通知（可选，发到飞书 / 企业微信 / 钉钉群）。第一次用照着从上往下填，填好一项会变绿。
+        设好的内容存在这台电脑的 <code id="cfgPath">config.toml</code> 和 <code id="secPath">secrets.toml</code> 里。
+        key 去哪开、每一步怎么填，对照<a href="/manual" target="_blank" rel="noopener">使用说明书</a>。</p>
+    </div>
+  </div>
+
+  <div class="overall" id="overall"></div>
+
+  <div class="step" id="sKeys">
+    <h2><span class="num">1</span>API key<span class="pill" id="pKeys"></span></h2>
+    <p class="desc">只要两家，费用按你自己的 key 算（两小时直播出十来条片段大约两三块钱）。填好点「保存」，再点「测试」看能不能用。</p>
+    <div class="grid">
+      <label for="kVolc">火山引擎</label><input id="kVolc" type="password" autocomplete="off" placeholder="豆包录音文件识别的 API Key">
+      <button data-test="volcengine">测试</button>
+      <span></span><span class="desc" style="margin:0">转写用。<a href="https://console.volcengine.com/speech/new" target="_blank" rel="noopener">火山引擎控制台</a>
+        → 豆包语音 → 新版控制台里建 API Key，开通「豆包录音文件识别」2.0 标准版（约 0.8 元 / 小时）。</span><span></span>
+      <label for="kAli">阿里百炼</label><input id="kAli" type="password" autocomplete="off" placeholder="百炼的 API Key（sk- 开头）">
+      <button data-test="aliyun">测试</button>
+      <label>百炼是哪个站</label>
+      <span><label><input type="radio" name="site" value="cn"> 国内站（bailian.console.aliyun.com）</label>&nbsp;&nbsp;
+        <label><input type="radio" name="site" value="intl"> 国际站（新加坡）</label></span><span></span>
+      <span></span><span class="desc" style="margin:0">挑片段、起标题、挑封面用。在模型广场开通 deepseek-v4.1-flash、kimi-k3、glm-5.2、qwen3.8-flash。
+        key 和站点要对应，不然会报 401。</span><span></span>
+    </div>
+    <div class="row"><button class="primary" id="saveKeys">保存</button><span class="desc" style="margin:0">空着的格子不改原来的。</span></div>
+    <div class="msg" id="mKeys"></div>
+  </div>
+
+  <div class="step" id="sRec">
+    <h2><span class="num">2</span>录播姬（要边录边切时）<span class="pill" id="pRec"></span></h2>
+    <p class="desc">只处理录好的文件可以跳过。录播姬是第三方的直播录制软件，要自己装（<a href="https://rec.danmuji.org" target="_blank" rel="noopener">rec.danmuji.org</a>）；它录到哪个文件夹，这里就填哪个（录播姬「设置」里的工作目录）。</p>
+    <div class="grid">
+      <label for="rDir">工作目录</label><input id="rDir" type="text" placeholder="比如 D:\录播姬"><button id="pick">选择文件夹…</button>
+      <label for="rPort">接收端口</label><span><input id="rPort" type="number" min="1024" max="65535" style="width:110px">
+        <span class="desc" style="margin:0 0 0 8px">默认 8766，和别的程序冲突了才改；改了要重启工具才生效</span></span><span></span>
+      <label>Webhook 地址</label><span><code id="hookUrl"></code></span><button id="copyHook">复制</button>
+    </div>
+    <p class="desc" style="margin-top:10px">在录播姬里：设置 → Webhook V2 → 填上面这个地址。开始录制时会自动开始转写、出候选，进度在左边「运行状态」里看。
+      录播姬设置里顺便打开「弹幕录制」（默认是关的），没有弹幕就没有热度、念 SC 这些。</p>
+    <div class="row"><button class="primary" id="saveRec">保存</button></div>
+    <div class="msg" id="mRec"></div>
+  </div>
+
+  <div class="step" id="sStyle">
+    <h2><span class="num">3</span>默认风格<span class="pill" id="pStyle"></span></h2>
+    <p class="desc">风格 = 选片偏好 + 标题语气 + 标题发挥尺度 + 热词（纯良温和 / 搞笑幽默 / 凸显感情 / 吸睛引流 / 梗点叙事，也可以自己复制了改）。
+      这里选的是默认的，处理录播、起标题时还能临时换。每个风格的完整提示词在左边<a href="/styles">「风格」</a>里看。</p>
+    <div class="grid">
+      <label for="sDef">默认用</label><select id="sDef"></select><a class="btn" href="/styles">看 / 改风格</a>
+    </div>
+    <div class="row"><button class="primary" id="saveStyle">保存</button></div>
+    <div class="msg" id="mStyle"></div>
+  </div>
+
+  <div class="step" id="sDm">
+    <h2><span class="num">4</span>弹幕版默认设置<span class="pill" id="pDm"></span></h2>
+    <p class="desc">出片时打开「弹幕」（这段时间观众发的弹幕画进成片；压不压字幕、贴不贴 SC 是另外两个开关，随便搭）默认怎么画。审核页面出弹幕版时还能给一条单独改；这里改了只影响之后出的，已经出的不变。<b>时间偏移是每场直播一个</b>：这里的只是还没调过的场次的初始值，审核页面里调过一次就是那场的（这场别的片段一起用），这里再改不影响调过的场次。</p>
+    <div class="grid">
+      <label>画什么</label><span><label><input type="checkbox" id="dDm"> 滚动弹幕（上半屏按原时间滚动）</label>
+        <span class="desc" style="margin:0">SC 卡片贴哪几张在审核页面右边「成片里的 SC」里勾，加了弹幕时放在弹幕区下面靠边</span></span><span></span>
+      <label for="dOff">时间偏移</label><span class="inl"><input type="number" id="dOff" step="0.5" style="width:80px"> 秒（正数 = 弹幕往后推，负数 = 提前；不限范围）
+        <span class="desc" style="margin:0">录播姬记的是收到弹幕的时间，录下来的画面比它晚几秒（主播念弹幕的地方要晚十来秒），推后一点看着才像观众在回应画面；默认推后 4 秒。每场直播的延迟不一样，审核页面里调过的场次用自己的</span></span><span></span>
+      <label for="dSpd">滚动速度</label><span class="inl"><input type="number" id="dSpd" min="3" max="30" step="0.5" style="width:80px"> 秒走完一条（从右边进来到左边出去；3～30，越大越慢，默认 10）</span><span></span>
+      <label for="dArea">弹幕区</label><span class="inl"><input type="range" id="dArea" min="10" max="90" step="5" style="width:180px"><b id="dAreaV"></b>
+        <span class="desc" style="margin:0">从画面顶上往下占多少；SC 卡片在它下面，字幕在底部。热闹的场次 45% 会是满的，嫌挡画面就调小</span></span><span></span>
+      <label for="dOp">不透明度</label><span class="inl"><input type="range" id="dOp" min="5" max="100" step="5" style="width:180px"><b id="dOpV"></b></span><span></span>
+      <label for="dFs">字号</label><span class="inl"><input type="number" id="dFs" min="0.5" max="2" step="0.1" style="width:80px"> 倍（1 = 横屏画面高的 4%、竖屏画面宽的 5%）</span><span></span>
+      <label for="dLh">行距</label><span class="inl"><input type="number" id="dLh" min="1" max="3" step="0.1" style="width:80px"> 倍字号（每行弹幕占多高；1 = 上下挨着，越大隔得越开、弹幕区里排的行越少；默认 1.1）</span><span></span>
+      <label for="dMax">同屏最多</label><span class="inl"><input type="number" id="dMax" min="0" max="500" step="1" style="width:80px"> 条（0 = 轨道排得下就画，排不下的略过、不重叠）</span><span></span>
+    </div>
+    <div class="row"><button class="primary" id="saveDm">保存</button><span class="desc" style="margin:0">顶部弹幕停多久这些在 config.toml 的 [render.danmaku] 里改。</span></div>
+    <div class="msg" id="mDm"></div>
+  </div>
+
+  <div class="step" id="sCol">
+    <h2><span class="num">5</span>字幕字体、配色和停留<span class="pill" id="pCol"></span></h2>
+    <p class="desc">字幕是白字、描边用成员色（团播或对不上主播的用「通用」）。下面先选字体、字号、描边粗细，再给每个样式点一个预设色块（或者用取色器自己挑），
+      各自点「保存」才生效；只影响之后出的字幕版、弹幕版和字幕草稿，已经出的不变。审核页面「本场成员」和按键标人的名单就是下面这几位，缺谁在最下面加。</p>
+    <div class="look">
+      <div class="lookctl">
+        <label for="subFont"><b>字体</b></label><span class="fontrow"><select id="subFont"><option value="">（正在读这台电脑的字体…）</option></select>
+          <button class="link" id="fontOpen" title="打开字体文件夹（和封面共用）：放进去的 .ttf / .otf / .ttc 不用安装，放好点「刷新」">字体文件夹</button>
+          <button class="link" id="fontReload">刷新</button></span>
+        <label for="subSize"><b>字号</b></label><select id="subSize"></select>
+        <label for="subOutline"><b>描边粗细</b></label><select id="subOutline"></select>
+        <label for="subLift"><b>位置</b></label><span class="fontrow"><input type="range" id="subLift" min="0" max="75" step="1" aria-label="字幕往上抬多少（画面高的百分比）"><span class="desc" style="margin:0" id="subLiftV"></span></span>
+        <span></span><span class="row" style="margin:4px 0 0"><button class="primary" id="saveLook">保存</button><span class="desc" style="margin:0" id="lookDirty"></span></span>
+      </div>
+      <div class="lookbox" id="lookBox" aria-label="字幕预览（1080p 画面缩小）"><div class="lookln" id="lookLn"></div></div>
+    </div>
+    <div class="desc" id="lookNote">字体：列这台电脑装的、能写中文的字体（太细的和可变字体不列：出片画不了指定的粗细），加上字体文件夹里自己放的；画出来就是列表里那一个（Bold、Heavy 这些粗的才是粗体）。
+      字号是 1080p 横屏时的像素（默认 90），别的分辨率等比缩；字大了一屏放的字少，长句拆成几屏。
+      描边粗细是字号 90 时的像素，字号改了跟着等比变；描边粗了成员色更显眼，太粗字会糊在一起。右边的预览是 1080p 画面缩小的样子。
+      位置是字幕往上抬画面高的百分之几（默认 0 = 贴着底边）：画面底下常有翻译、游戏字幕时抬上去；只是某一条要抬，在审核页面出片那一行「字幕位置」单独调，不用改这里。
+      保存后之后出的字幕版、弹幕版、字幕草稿才用；审核页面「字幕微调」里叠在视频上的字幕跟着变。说明文字、弹幕版的弹幕、合集章节标题不跟着换字体，也不跟着挪位置。</div>
+    <div class="msg" id="mOutline"></div>
+    <div class="cols" id="cols"></div>
+    <div class="row"><button class="primary" id="saveCol">保存</button><span class="desc" style="margin:0">预设颜色在 config.toml 的 [subtitle.palette] 里加。</span></div>
+    <div class="addspk">
+      <div class="row"><b>添加说话人</b><input type="text" id="spkName" maxlength="12" placeholder="名字（最多 12 个字）" aria-label="说话人的名字" autocomplete="off">
+        <label class="pick inl" title="这个人的字幕描边用什么颜色"><input type="color" class="cpick" id="spkColor" value="#3e8e7e" aria-label="说话人的颜色">颜色</label>
+        <span class="subprev" id="spkPrev">名字</span><button class="primary" id="spkAdd">添加</button></div>
+      <p class="desc">自带嘉然、贝拉、乃琳三位的名字和配色，发布包也认得这三位的声音。其他说话人自己加：填个名字、选个颜色，标说话人的菜单里就会出现。想自动认声音，再给这个人注册一次声纹（<a href="/manual#voice" target="_blank" rel="noopener">说明书里有步骤</a>）。</p>
+    </div>
+    <div class="msg" id="mCol"></div>
+    <div class="row" style="margin-top:14px"><label><b>每句说完多停</b> <input type="number" id="leadOut" min="0" max="2" step="0.1" style="width:5em"> 秒</label>
+      <button id="saveLead">保存</button>
+      <span class="desc" style="margin:0" id="leadNote">最后一个字念完再多停这么久才消失；下一句在这之前就开始的，直接接到下一句开头（不重叠），
+        多停以后离下一句很近的也直接接上，不闪一下空白。0 = 说完就消失。之后出的字幕版、弹幕版才用。</span></div>
+    <div class="msg" id="mLead"></div>
+    <div class="row" style="margin-top:14px"><label><input type="checkbox" id="draftOn"> <b>出片时顺手出一份字幕草稿</b></label>
+      <span class="desc" style="margin:0">一份和 <code>clip.mp4</code> 时间对得上的 <code>draft.ass</code>，给想在 Aegisub 里一句句听、再改字和时间轴、做精修字幕的人用。
+        内容就是审核过的字幕（和成片里烧的一样），不送火山、几乎不花时间。<b>成片里烧的字幕不用它</b>。
+        关着也能在审核页面「② 标题与出片」出片记录下面的「字幕草稿」那一行一条条单独出；要火山重新识别一份（约半分钟、4 分钱）也在那里点。
+        draft.ass 在 Aegisub 里改过、之后又要重写时，原来的会另存成 <code>draft.改过-时间.ass</code>。</span></div>
+    <div class="msg" id="mDraft"></div>
+  </div>
+
+  <div class="step" id="sEnc">
+    <h2><span class="num">6</span>出片编码<span class="pill" id="pEnc"></span></h2>
+    <p class="desc">出片（成片和审核页面的预览）用 CPU 还是显卡压视频。用独显出片时 CPU 基本是空的，CPU 不强的电脑还快很多；「自动」按 N 卡 → A 卡 → Intel 的顺序挑这台电脑能用的独显，
+      只有核显或者都不行就用 CPU（核显一般比 CPU 慢，要用就手动选）。
+      之后出的片才用；显卡编码出错时，那一条自动改用 CPU 重出。</p>
+    <div class="desc" id="encGpus"></div>
+    <div class="modes" id="encModes"></div>
+    <div class="row"><button class="primary" id="saveEnc">保存</button><button id="testEnc">检测</button>
+      <span class="desc" style="margin:0">「检测」用这台电脑的每种显卡真压 1 秒测试画面（几秒钟）；不点的话第一次出片时自动试。</span></div>
+    <div class="msg" id="mEnc"></div>
+    <div class="row" style="margin-top:14px"><label><input type="checkbox" id="loudOn"> <b>统一音量</b></label>
+      <span class="desc" style="margin:0" id="loudDesc">出片前先量这段的响度，再整体调大 / 调小到同一个响度：几条切片、几位成员的音量差不多大。
+        整体调音量，调大后超出上限的少数尖峰（大笑、音效）用限幅器压一下（最多压 6 dB，再多就少调一点）；太小声的录播最多调大 12 dB。低清预览不调。</span></div>
+    <div class="msg" id="mLoud"></div>
+    <div class="row" style="margin-top:14px"><b>审核页面的预览</b>
+      <span class="desc" style="margin:0">一场下播后审核页面会在后台一口气补几十条低清预览，1080p60 的录播解码全在 CPU 上。默认 30 帧、最多 4 个线程、低优先级：
+        补得慢一点，但打游戏、别的程序要 CPU 时先让给它们。</span></div>
+    <div class="row">
+      <label>帧率 <select id="pvFps"><option value="30">30 帧</option><option value="60">60 帧</option><option value="0">跟录播一样</option></select></label>
+      <label>最多 <select id="pvThr"><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="0">不限</option></select> 个线程</label>
+      <label><input type="checkbox" id="pvLow"> 低优先级</label>
+      <label>显卡解码 <select id="pvHw"></select></label>
+      <button id="savePv">保存</button></div>
+    <div class="desc" id="pvDesc">显卡解码：整机 CPU 再降一半左右，
+      但要用显卡的解码单元和一点显存，打游戏时可能掉一点帧；这台电脑用不了时那一条自动改回 CPU 解码。只影响预览，正式出片不变。</div>
+    <div class="msg" id="mPv"></div>
+  </div>
+
+  <div class="step" id="sFin">
+    <h2><span class="num">7</span>出片默认<span class="pill" id="pFin"></span></h2>
+    <p class="desc">出片时默认加哪些东西。这里是<b>全局</b>的：审核页面出片那一行（字幕 / 弹幕 / SC / 片尾）和封面编辑器的「压暗」，每条第一个按钮写着「全局·…」就是跟这里走；
+      某一条要不一样，在那一条上点后面的按钮单独选（只改那一条），要所有片段都换就在这里改。可选的东西默认都不加：弹幕、SC 卡片、封面压暗、片尾要用就在这里打开；字幕默认压。
+      改了只影响之后出的片和封面，已经出的不变。</p>
+    <div class="grid">
+      <label>字幕</label><span class="seg" id="fSubs"><button data-v="1">压字幕</button><button data-v="0">不压</button></span><span></span>
+      <label>弹幕</label><span class="seg" id="fDm"><button data-v="0">不加</button><button data-v="1">加弹幕</button></span><span class="desc" style="margin:0">加了就是弹幕版，怎么画在上面第 4 步</span>
+      <label>SC 卡片</label><span class="seg" id="fSc"><button data-v="0">不贴</button><button data-v="1">贴</button></span><span class="desc" style="margin:0">贴哪几张还是看审核页面右边「成片里的 SC」勾的</span>
+      <label>片尾</label><span class="seg" id="fOutro"></span><span class="desc" style="margin:0">每条成片最后接上的一段自己的视频，字幕、弹幕、SC 卡片不压在它上面；比例不同的补黑边。
+        <button class="sm" id="outroUp" title="选这台电脑上的一个视频文件，传进片尾文件夹（不会改原文件）">上传视频…</button>
+        <button class="sm" id="outroOpen" title="打开片尾文件夹：自己把视频拷进去，再点「刷新」">打开文件夹</button>
+        <button class="sm" id="outroRe" title="重新读一遍片尾文件夹">刷新</button>
+        <input type="file" id="outroFile" accept="video/*,.mkv,.flv,.ts" hidden></span>
+      <label>封面压暗</label><span class="seg" id="fShade"></span><span class="desc" style="margin:0">把封面背景的一部分压黑一点、让字更清楚；直播画面里人常在下半截，压下面会把人一起压暗</span>
+      <label>标题默认</label><span class="seg" id="fTitle"></span><span class="desc" style="margin:0">AI 每种写法都起，这里只定没点别的时用哪种写法的第一条</span>
+      <label>封面字默认</label><span class="seg" id="fCover"></span><span class="desc" style="margin:0">大字样式没自己写封面字时用哪种（摞原话样式默认用原话复述）</span>
+    </div>
+    <p class="desc" style="margin:8px 0 0">标题和封面字：起标题时概括 / 原话复述 / 关键原话 / 简短几种写法都会起，审核页面每条照样能点别的那条（点了就是那一条自己的）；
+      这里只改默认用哪种。已经画好的封面图不会自动换字，要换的在审核页面点「只重画封面」（出片时也会按现在的字重画）。</p>
+    <div class="row"><button class="primary" id="saveFin">保存</button><span class="desc" style="margin:0" id="finDirty"></span></div>
+    <div class="msg" id="mFin"></div>
+    <div class="grid two" style="margin-top:16px">
+      <label>简介自动写</label><span><span id="uParts" style="display:flex;flex-direction:column;gap:4px"></span>
+        <span class="desc" style="display:block;margin:6px 0 0">起标题时按勾的拼简介，一样一段，勾一下就存。默认「直播时间和直播标题」+「本场成员的主页」：
+          成员按审核页面顶栏标的「本场成员」（没标就是直播间主播），一行一个，例如 <code id="uPartEx"></code>；自己加的说话人没有主页，不写。
+          都不勾简介就空着。改了只影响之后起的标题，已经起过标题的简介不变（审核页面的简介框里能直接改）。</span>
+        <span class="msg" id="mParts" style="display:block"></span></span>
+      <label>标题出处</label><span><label style="color:var(--text)"><input type="checkbox" id="uSrc"> 简介里写「标题出处：引用了……的原话 / 对这段内容的概括」那一行</label>
+        <span class="desc" style="display:block;margin:6px 0 0">默认不勾：标题依据照样生成，在审核页面每条标题后面看（原话 / 概括、引用了哪几句，鼠标移上去转写里标出来），
+          只是不写进简介。改了马上生效，不用重新出片。</span>
+        <span class="msg" id="mSrc" style="display:block"></span></span>
+    </div>
+  </div>
+
+  <div class="step" id="sNotify">
+    <h2><span class="num">8</span>通知（可选）<span class="pill" id="pNotify"></span></h2>
+    <p class="desc">跟直播收尾（出了几个候选）、磁盘快满、火山或百炼没钱的时候，发一条消息到飞书 / 企业微信 / 钉钉群。
+      在群里「设置 → 群机器人 → 添加机器人 → 自定义机器人」，把它给的 Webhook 地址填在下面（一行一个，可以几个群）；
+      机器人开了「签名校验」的（飞书、钉钉）再把密钥填上。不填就不发。地址等于机器人的钥匙，只存在这台电脑。</p>
+    <div class="desc" id="notifyNow"></div>
+    <div class="row"><textarea id="nHooks" rows="2" style="flex:1;min-width:280px" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…（一行一个；留空 = 不改已经填的）"></textarea></div>
+    <div class="row"><input id="nSecret" type="password" placeholder="签名校验的密钥（没开就不填；留空 = 不改）" style="flex:1;min-width:220px">
+      <label class="desc" style="margin:0">磁盘剩不到 <input id="nDisk" type="number" min="0" step="5" style="width:70px"> GB 提醒</label></div>
+    <div class="row" id="nEvents"></div>
+    <div class="row"><button class="primary" id="saveNotify">保存</button><button id="testNotify">发一条试试</button>
+      <button id="clearNotify" title="删掉这台电脑上填的所有机器人地址和密钥">都删掉</button></div>
+    <div class="msg" id="mNotify"></div>
+  </div>
+
+  <div class="step" id="sProof">
+    <h2><span class="num">9</span>AI 校对用哪个模型（可选）<span class="pill" id="pProof"></span></h2>
+    <p class="desc">审核页面右边转写上面的「AI 校对…」：让 AI 看一段字幕，把「他 / 她 / 它」和错字、漏字列成建议，你一条条点「通过」才改。
+      <b>没有默认模型，要在这里自己选一个才能用</b>：各家差得很多，价钱也不一样，下面是实测结果。费用算在你自己填的 key 上（第 1 步）。</p>
+    <div class="pfwrap"><table id="pfTab"></table></div>
+    <p class="desc" id="pfNote" style="margin:8px 0 0"></p>
+    <div class="row"><button class="primary" id="saveProof">保存</button>
+      <button id="clearProof" title="清掉选的模型：AI 校对就用不了了，想用再选">不用了</button><span class="desc" style="margin:0" id="pfDirty"></span></div>
+    <div class="msg" id="mProof"></div>
+  </div>
+
+  <div class="step">
+    <details><summary>全部模块的状态（本地模型、显卡编码这些都是可选的，不开也能用）</summary>
+      <table id="mods"></table></details>
+  </div>
+
+  <div class="row" style="justify-content:center;margin-top:22px">
+    <button class="primary big" id="finish">开始用 →</button>
+  </div>
+  <p class="desc" style="text-align:center;margin-top:8px">回到审核页面。界面配色在左下角「主题」里换。</p>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let S = null;
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, { method: opt.method || 'GET', headers: opt.body ? { 'Content-Type': 'application/json' } : {},
+    body: opt.body ? JSON.stringify(opt.body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : (d.detail ? JSON.stringify(d.detail) : `HTTP ${r.status}`));
+  return d;
+}
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 4000); }
+function msg(id, text, ok) { const e = $(id); e.textContent = text || ''; e.className = 'msg ' + (ok === undefined ? '' : ok ? 'ok' : 'bad'); }
+function pill(id, cls, text) { const e = $(id); e.className = 'pill ' + cls; e.textContent = text; }
+async function busy(btn, fn) { btn.disabled = true; try { return await fn(); } finally { btn.disabled = false; } }
+
+function render() {
+  const s = S, k = s.keys;
+  $('#cfgPath').textContent = s.config_path; $('#secPath').textContent = s.secrets_path;
+  // 1. key
+  const keyOk = k.volcengine.source && k.aliyun.source;
+  pill('#pKeys', keyOk ? 'ok' : 'bad', keyOk ? '已填' : '要填');
+  $('#kVolc').placeholder = k.volcengine.masked ? `已填（${k.volcengine.masked}），要换就填新的` : '豆包录音文件识别的 API Key';
+  $('#kAli').placeholder = k.aliyun.masked ? `已填（${k.aliyun.masked}），要换就填新的` : '百炼的 API Key（sk- 开头）';
+  if (!$$('input[name=site]').some(x => x.checked)) $(`input[name=site][value=${k.aliyun.site}]`).checked = true;
+  // 2. 录播姬
+  pill('#pRec', s.recorder.ok ? 'ok' : (s.recorder.dir ? 'bad' : 'dim'), s.recorder.ok ? '已设' : (s.recorder.dir ? '文件夹不存在' : '没设（不跟直播可以跳过）'));
+  if (!$('#rDir').value) $('#rDir').value = s.recorder.dir || '';
+  if (!$('#rPort').value) $('#rPort').value = s.recorder.port || 8766;
+  $('#hookUrl').textContent = s.recorder.webhook;
+  // 7. 出片默认里的简介两样
+  if (s.desc_source) $('#uSrc').checked = !!s.desc_source.on;
+  if (s.desc_parts) {  // 简介自动写哪几样（title.DESC_PARTS）
+    $('#uPartEx').textContent = (s.desc_parts.members[0] || {}).line || '';
+    const on = new Set(s.desc_parts.on);
+    $('#uParts').innerHTML = s.desc_parts.parts.map(p => `<label><input type="checkbox" data-part="${esc(p.key)}" ${on.has(p.key) ? 'checked' : ''}> ${esc(p.label)}</label>`).join('');
+    $('#uParts').querySelectorAll('input').forEach(i => { i.onchange = saveParts; });
+  }
+  // 4. 弹幕版默认设置
+  const dm = (s.danmaku || {}).opts;
+  if (dm) {
+    $('#dDm').checked = dm.dm; $('#dOff').value = dm.offset ?? 4; $('#dSpd').value = dm.scroll_sec ?? 10;
+    $('#dArea').value = Math.round(dm.area * 100); $('#dOp').value = Math.round(dm.opacity * 100);
+    $('#dFs').value = dm.font_scale; $('#dLh').value = dm.line_height ?? 1.1; $('#dMax').value = dm.max_onscreen;
+    dmLabels();
+    pill('#pDm', 'dim', dm.dm ? [`弹幕区 ${Math.round(dm.area * 100)}%`, dm.offset ? `${dm.offset > 0 ? '推后' : '提前'} ${Math.abs(dm.offset)} 秒` : '不偏移',
+      `${dm.scroll_sec} 秒走完`].join(' · ') : '不画滚动弹幕');
+  }
+  // 5. 字幕配色
+  COLS = (s.colors || {}).items || [];
+  drawCols();
+  const changed = COLS.filter(x => x.default && x.color.toUpperCase() !== x.default.toUpperCase()).length;
+  const stg = s.sub_timing || {};
+  if (stg.lead_out != null && document.activeElement !== $('#leadOut')) $('#leadOut').value = stg.lead_out;
+  if (stg.outlines) { LOOK = stg; LOOKPICK = {}; drawLookSel(); drawLook(); if (!SUBFONTS) loadSubFonts(); }
+  const mine = COLS.filter(x => x.custom).length;
+  pill('#pCol', 'dim', (changed ? `改过 ${changed} 个` : '颜色都是默认') + (mine ? ` · 自己加了 ${mine} 位说话人` : '')
+    + (stg.font ? ` · ${stg.font.missing ? '字体没有了（用默认的）' : stg.font.name} ${stg.size} 号` : '')
+    + (stg.lead_out != null ? ` · 说完多停 ${stg.lead_out} 秒` : '')
+    + (s.draft ? ` · 字幕草稿${s.draft.on ? (s.draft.source === 'asr' ? '开（重新识别）' : '开') : '关'}` : ''));
+  if (s.draft) $('#draftOn').checked = !!s.draft.on;
+  // 6. 出片编码
+  ENC = s.encoder || null; ENCPICK = null;
+  drawEnc();
+  if (s.loudness) $('#loudOn').checked = !!s.loudness.on;
+  const pv = s.preview;
+  if (pv) {
+    const put = (sel, v, label) => { const el = $(sel); if (![...el.options].some(o => o.value === String(v))) el.add(new Option(label, String(v))); el.value = String(v); };
+    put('#pvFps', pv.fps, `${pv.fps} 帧`);
+    put('#pvThr', pv.threads, String(pv.threads));
+    $('#pvLow').checked = !!pv.low;
+    $('#pvHw').innerHTML = pv.hwaccels.map(h => `<option value="${esc(h.value)}">${esc(h.label)}</option>`).join('');
+    $('#pvHw').value = pv.hwaccel;
+  }
+  // 7. 出片默认
+  if (s.finish) { FIN = s.finish; FINPICK = {}; drawFin(); }
+  // 8. 通知
+  const nt = s.notify || { hooks: [], events: [], all_events: [] };
+  $('#notifyNow').textContent = nt.hooks.length ? `现在填了：${nt.hooks.map(h => `${h.kind} ${h.url}`).join('、')}${nt.secret ? '（填了签名密钥）' : ''}` : '现在没填机器人地址，不发通知';
+  pill('#pNotify', nt.hooks.length ? 'ok' : 'dim', nt.hooks.length ? `${nt.hooks.length} 个机器人` : '没填');
+  $('#nDisk').value = nt.min_free_gb ?? 20;
+  $('#nEvents').innerHTML = (nt.all_events || []).map(([k, n]) => `<label class="desc" style="margin:0 10px 0 0"><input type="checkbox" value="${esc(k)}" ${nt.events.includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  // 9. AI 校对用哪个模型
+  PF = s.proof || null; PFPICK = null; drawProof();
+  // 模块表
+  $('#mods').innerHTML = s.modules.map(r => `<tr><td class="st"><span class="pill ${r.state === '开' ? 'ok' : r.state === '缺' ? 'bad' : 'dim'}">${esc(r.state)}</span></td>
+    <td style="white-space:nowrap">${esc(r.group)} · ${esc(r.name)}</td><td class="desc">${esc(r.note)}</td></tr>`).join('');
+  // 总览
+  const miss = s.modules.filter(r => r.group === '必需' && r.state === '缺').map(r => r.name);
+  const o = $('#overall');
+  o.className = 'overall ' + (s.ready ? 'ok' : 'bad');
+  o.innerHTML = s.ready ? '<span class="pill ok">就绪</span> 必需的都设好了，可以开始用了（录播姬没设的话，跟直播先用不了）'
+    : `<span class="pill warn">还差 ${miss.length} 项</span> ${esc(miss.join('、'))}`;
+}
+
+async function load() {
+  S = await api('/api/setup'); render(); loadStyles().catch(() => {});
+  if (!load.done) {  // 从别的页面带着 #第几步 过来的：上面的内容画出来以后位置变了，再滚一次
+    load.done = true;
+    const to = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (to) to.scrollIntoView();
+  }
+}
+
+// 3. 默认风格（列表和保存走风格页的接口）
+const SRC = { builtin: '内置', local: '本机' };
+async function loadStyles() {
+  const d = await api('/api/styles');
+  $('#sDef').innerHTML = d.styles.map(x => `<option value="${esc(x.key)}" ${x.key === d.default ? 'selected' : ''}>${esc(x.name)}（${SRC[x.source] || x.source}）${x.note ? '：' + esc(x.note) : ''}</option>`).join('');
+  const cur = d.styles.find(x => x.key === d.default);
+  pill('#pStyle', cur ? 'ok' : 'warn', cur ? cur.name : `找不到「${d.default}」，先用内置的`);
+}
+$('#saveStyle').onclick = e => busy(e.target, async () => {
+  try { const r = await api('/api/styles/default', { method: 'POST', body: { key: $('#sDef').value } }); msg('#mStyle', r.message, true); await loadStyles(); }
+  catch (err) { msg('#mStyle', err.message, false); }
+});
+
+$('#saveKeys').onclick = e => busy(e.target, async () => {
+  try {
+    const site = ($$('input[name=site]').find(x => x.checked) || {}).value || '';
+    const r = await api('/api/setup/keys', { method: 'PUT', body: { volcengine: $('#kVolc').value, aliyun: $('#kAli').value, site } });
+    $('#kVolc').value = $('#kAli').value = '';
+    msg('#mKeys', r.message + '。点「测试」看看能不能用', true); await load();
+  } catch (err) { msg('#mKeys', err.message, false); }
+});
+$$('[data-test]').forEach(b => b.onclick = () => busy(b, async () => {
+  msg('#mKeys', b.dataset.test === 'volcengine' ? '正在试火山（送 1 秒静音，几秒钟）…' : '正在试阿里百炼…');
+  try { const r = await api('/api/setup/test/' + b.dataset.test, { method: 'POST' }); msg('#mKeys', r.message, true); }
+  catch (err) { msg('#mKeys', err.message, false); }
+}));
+$('#pick').onclick = e => busy(e.target, async () => {
+  msg('#mRec', '在弹出的窗口里选文件夹（窗口可能在浏览器后面）…');
+  try { const r = await api('/api/setup/pick-folder', { method: 'POST' }); if (r.path) $('#rDir').value = r.path; msg('#mRec', r.path ? '选好了，点「保存」' : '没选'); }
+  catch (err) { msg('#mRec', err.message, false); }
+});
+$('#copyHook').onclick = () => navigator.clipboard.writeText($('#hookUrl').textContent).then(() => toast('已复制'), () => toast('复制不了，手动选中复制'));
+$('#saveRec').onclick = e => busy(e.target, async () => {
+  try { const r = await api('/api/setup/recorder', { method: 'PUT', body: { path: $('#rDir').value, port: +$('#rPort').value || 8766 } }); msg('#mRec', r.message, true); await load(); }
+  catch (err) { msg('#mRec', err.message, false); }
+});
+// 弹幕版默认设置：两个滑块旁边显示百分比；滚动弹幕关了，跟它有关的几项变灰
+function dmLabels() {
+  $('#dAreaV').textContent = `${$('#dArea').value}%`; $('#dOpV').textContent = `${$('#dOp').value}%`;
+  for (const id of ['#dArea', '#dOp', '#dFs', '#dLh', '#dMax', '#dOff', '#dSpd']) $(id).disabled = !$('#dDm').checked;
+}
+$('#dArea').oninput = dmLabels; $('#dOp').oninput = dmLabels; $('#dDm').onchange = dmLabels;
+$('#saveDm').onclick = e => busy(e.target, async () => {
+  try {
+    const num = (id, d) => { const v = $(id).value.trim(); return v === '' || isNaN(+v) ? d : +v; };
+    const opts = { dm: $('#dDm').checked, offset: num('#dOff', 4), scroll_sec: num('#dSpd', 10), area: +$('#dArea').value / 100, opacity: +$('#dOp').value / 100,
+      font_scale: +$('#dFs').value || 1, line_height: +$('#dLh').value || 1.1, max_onscreen: +$('#dMax').value || 0 };
+    const r = await api('/api/setup/danmaku', { method: 'PUT', body: { opts } });
+    msg('#mDm', r.message, true); await load();
+  } catch (err) { msg('#mDm', err.message, false); }
+});
+// 字幕配色：COLPICK 是还没保存的改动（"#RRGGBB"，null = 恢复默认）；取色器用 onchange（拖动时重画会把取色器关掉）
+let COLS = [], COLPICK = {};
+function colNow(it) { return ((it.name in COLPICK ? (COLPICK[it.name] ?? it.default) : it.color) || '').toUpperCase(); }
+function drawCols() {
+  $('#cols').innerHTML = COLS.map(it => {
+    const c = colNow(it), p = it.presets.find(x => x.color.toUpperCase() === c), armed = SPKDEL === it.name;
+    return `<div class="col" data-n="${esc(it.name)}"><span class="subprev" style="--c:${esc(c)}">${esc(it.name)}</span>
+      <span class="sws">${it.presets.map(x => `<button class="sw ${x.color.toUpperCase() === c ? 'on' : ''}" style="--c:${esc(x.color)}" data-c="${esc(x.color)}" title="${esc(x.color)} ${esc(x.note || '')}" aria-label="${esc(it.name)} ${esc(x.color)}"></button>`).join('')}</span>
+      <label class="pick" title="自己挑一个颜色"><input type="color" class="cpick" value="${esc(c.toLowerCase())}" aria-label="${esc(it.name)}自己挑颜色">自定义</label><code>${esc(c)}</code>
+      <span class="desc" style="margin:0">${esc(p ? p.note : it.custom ? '自己加的说话人' : '自己挑的')}${it.name in COLPICK ? '（还没保存）' : ''}</span>
+      ${it.default && c !== it.default.toUpperCase() ? '<button class="link" data-reset>恢复默认</button>' : ''}
+      ${it.custom ? `<button class="sm ghost${armed ? ' armed' : ''}" data-delspk title="从名单里去掉这个说话人；已经标成这个名字的句子还留着名字">${armed ? '确定删除？再点一次' : '删除'}</button>` : ''}</div>`;
+  }).join('');
+  $$('#cols .col').forEach(row => {
+    const n = row.dataset.n;
+    row.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { COLPICK[n] = b.dataset.c.toUpperCase(); drawCols(); });
+    row.querySelector('input[type=color]').onchange = e => { COLPICK[n] = e.target.value.toUpperCase(); drawCols(); };
+    const r = row.querySelector('[data-reset]'); if (r) r.onclick = () => { COLPICK[n] = null; drawCols(); };
+    const d = row.querySelector('[data-delspk]'); if (d) d.onclick = () => delSpk(n);
+  });
+  if (LOOK) drawLook();  // 右边的字幕预览用的也是这两个颜色
+}
+$('#saveCol').onclick = e => busy(e.target, async () => {
+  const colors = {};
+  for (const it of COLS) if (it.name in COLPICK && (COLPICK[it.name] ?? '') !== it.color.toUpperCase()) colors[it.name] = COLPICK[it.name];
+  if (!Object.keys(colors).length) { msg('#mCol', '没有要改的', false); return; }
+  try { const r = await api('/api/setup/colors', { method: 'PUT', body: { colors } }); COLPICK = {}; msg('#mCol', r.message, true); await load(); }
+  catch (err) { msg('#mCol', err.message, false); }
+});
+// 说话人：添加、删除都马上存（PUT /api/setup/colors：没有的名字 = 添加，null = 删掉自己加的）；删除要点两次
+let SPKDEL = '', spkT = 0;
+function spkPrev() {
+  $('#spkPrev').textContent = $('#spkName').value.trim() || '名字';
+  $('#spkPrev').style.setProperty('--c', $('#spkColor').value);
+}
+$('#spkName').oninput = spkPrev; $('#spkColor').oninput = spkPrev; spkPrev();
+$('#spkName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('#spkAdd').click(); };
+$('#spkAdd').onclick = e => busy(e.target, async () => {
+  const name = $('#spkName').value.trim();
+  if (!name) { msg('#mCol', '先填说话人的名字', false); $('#spkName').focus(); return; }
+  if (COLS.some(x => x.name === name)) { msg('#mCol', `已经有「${name}」了：在上面那一行改颜色`, false); return; }
+  try {
+    const r = await api('/api/setup/colors', { method: 'PUT', body: { colors: { [name]: $('#spkColor').value } } });
+    $('#spkName').value = ''; spkPrev(); msg('#mCol', r.message, true); await load();
+  } catch (err) { msg('#mCol', err.message, false); }
+});
+async function delSpk(n) {
+  clearTimeout(spkT);
+  if (SPKDEL !== n) { SPKDEL = n; drawCols(); spkT = setTimeout(() => { SPKDEL = ''; drawCols(); }, 4000); return; }
+  SPKDEL = ''; delete COLPICK[n];
+  try { const r = await api('/api/setup/colors', { method: 'PUT', body: { colors: { [n]: null } } }); msg('#mCol', r.message, true); await load(); }
+  catch (err) { msg('#mCol', err.message, false); drawCols(); }
+}
+// 字幕字体、字号、描边、位置：LOOK 是 /api/setup 给的现在的设置（sub_timing），LOOKPICK 是选了还没保存的（font / size / outline / lift）；
+// SUBFONTS 是 /api/setup/sub-fonts 的字体列表（单独拿：第一次要读几百个字体文件，一秒左右）
+let LOOK = null, LOOKPICK = {}, SUBFONTS = null;
+const LOOK_SAMPLE = ['大家晚上好 今天我们一起来玩一个新的小游戏吧', '好耶 那我们现在就开始'];
+const lookNow = k => k in LOOKPICK ? LOOKPICK[k] : LOOK ? (k === 'font' ? LOOK.font.key : LOOK[k]) : null;
+const liftText = v => v ? `往上抬 ${v}%` : '贴着底边（默认）';
+const lineChars = size => Math.max(size <= 90 ? 8 : 4, Math.floor(1920 * 0.88 / size));  // 和 transcript.screen_chars 一样（1080p 横屏）
+function fontOf(key) {
+  if (!key) return SUBFONTS ? SUBFONTS.default : { ...((LOOK || {}).font || {}), key: '', url: '' };
+  return (SUBFONTS && SUBFONTS.fonts.find(f => f.key === key)) || (LOOK && LOOK.font.key === key ? LOOK.font : null);
+}
+function drawLookSel() {
+  if (!LOOK) return;
+  const size = +lookNow('size'), ol = +lookNow('outline');
+  const sizes = [...new Set([...LOOK.sizes, LOOK.size, size])].sort((a, b) => a - b);
+  $('#subSize').innerHTML = sizes.map(v => `<option value="${v}" ${v === size ? 'selected' : ''}>${v}${v === LOOK.size_default ? '（默认）' : v > LOOK.size_default ? '（更大）' : '（更小）'} · 一屏 ${lineChars(v)} 个字</option>`).join('');
+  const ols = [...new Set([...LOOK.outlines, LOOK.outline, ol])].sort((a, b) => a - b);
+  const lift = +lookNow('lift') || 0;
+  $('#subLift').value = lift; $('#subLiftV').textContent = liftText(lift);
+  $('#subOutline').innerHTML = ols.map(v => `<option value="${v}" ${v === ol ? 'selected' : ''}>${v}${v === LOOK.outline_default ? '（默认）' : v > LOOK.outline_default ? '（更粗）' : '（更细）'}</option>`).join('');
+  const cur = lookNow('font') || '', d = SUBFONTS ? SUBFONTS.default : null;
+  let html = `<option value="">${esc(d ? d.name : '微软雅黑 Bold')}（默认）</option>`;
+  if (SUBFONTS) {
+    for (const [src, label] of [['lib', '字体文件夹里放的'], ['sys', '这台电脑装的']]) {
+      const fs = SUBFONTS.fonts.filter(f => f.src === src);
+      if (fs.length) html += `<optgroup label="${label}">${fs.map(f => `<option value="${esc(f.key)}">${esc(f.name)}${f.bold ? '' : '（不加粗）'}</option>`).join('')}</optgroup>`;
+    }
+    if (cur && !SUBFONTS.fonts.some(f => f.key === cur)) html += `<option value="${esc(cur)}">${esc((fontOf(cur) || {}).name || cur)}</option>`;
+  } else if (cur) html += `<option value="${esc(cur)}">${esc(LOOK.font.name)}</option>`;
+  $('#subFont').innerHTML = html;
+  $('#subFont').value = cur;
+}
+async function loadSubFonts() {
+  try { SUBFONTS = await api('/api/setup/sub-fonts'); }
+  catch (err) { msg('#mOutline', `读不出这台电脑的字体：${err.message}`, false); return; }
+  drawLookSel(); drawLook();
+}
+// 预览用和出片同一个字体文件（浏览器认不了字体集，后端拆好了给）；读不了退回雅黑
+const FACES = {};
+function faceFamily(f) {
+  if (!f || !f.url) return Promise.resolve('"Microsoft YaHei", "微软雅黑", sans-serif');
+  if (!FACES[f.key]) {
+    const fam = `asoulsub${Object.keys(FACES).length}`;
+    FACES[f.key] = new FontFace(fam, `url(${f.url})`, { weight: String(f.weight || 400) }).load()
+      .then(ff => { document.fonts.add(ff); return `"${fam}", "Microsoft YaHei", sans-serif`; })
+      .catch(() => null);
+  }
+  return FACES[f.key].then(x => x || '"Microsoft YaHei", sans-serif');
+}
+let lookSeq = 0;
+async function drawLook() {
+  if (!LOOK) return;
+  const seq = ++lookSeq, key = lookNow('font') || '', size = +lookNow('size') || 90, outline = +lookNow('outline') || 6;
+  const f = fontOf(key) || {}, fam = await faceFamily(f);
+  if (seq !== lookSeq) return;
+  const box = $('#sCol');
+  box.style.setProperty('--subfont', fam);
+  box.style.setProperty('--subweight', f.url ? String(f.weight || 400) : '700');
+  // 和 transcript.write_ass 同一套比例：字号 size，描边 max(2, size × 描边 / 90)，投影 max(1, size / 30)，底边距 20（不跟字号变）
+  const k = ($('#lookBox').clientWidth || 432) / 1920, n = lineChars(size);
+  const ln = $('#lookLn');
+  const lift = +lookNow('lift') || 0;  // 往上抬画面高的百分之几（和 write_ass 一样加在底边距上）
+  ln.style.fontSize = `${size * k}px`; ln.style.bottom = `${(20 + 1080 * lift / 100) * k}px`;
+  const o = Math.max(2, Math.round(size * outline / 90)) * k, sh = Math.max(1, Math.round(size / 30)) * k;
+  const mem = COLS.filter(x => x.name !== '通用').slice(0, 2);
+  ln.innerHTML = (mem.length ? mem : COLS.slice(0, 1)).map((it, i) => {
+    const t = [...LOOK_SAMPLE[i]].slice(0, n).join('').trim();  // 一屏放不下的出片时拆成几屏，这里只画第一屏
+    return `<div style="--c:${esc(colNow(it))};--o:${o.toFixed(2)}px;--sh:${sh.toFixed(2)}px">${esc(t)}</div>`;
+  }).join('');
+  const dirty = Object.keys(LOOKPICK);
+  $('#lookDirty').textContent = (LOOK.font.missing && !('font' in LOOKPICK) ? `设的字体「${LOOK.font.want}」这台电脑上没有了，出片时用默认的。` : '')
+    + (dirty.length ? `改了${dirty.map(x => ({ font: '字体', size: '字号', outline: '描边', lift: '位置' })[x]).join('、')}，还没保存` : '');
+}
+function pickLook(k, v) {
+  const saved = k === 'font' ? (LOOK.font.missing ? LOOK.font.want : LOOK.font.key) : LOOK[k];
+  if (String(v) === String(saved)) delete LOOKPICK[k]; else LOOKPICK[k] = v;
+  drawLook();
+}
+$('#subFont').onchange = e => pickLook('font', e.target.value);
+$('#subSize').onchange = e => pickLook('size', +e.target.value);
+$('#subOutline').onchange = e => pickLook('outline', +e.target.value);
+$('#subLift').oninput = e => { $('#subLiftV').textContent = liftText(+e.target.value); pickLook('lift', +e.target.value); };
+$('#fontReload').onclick = e => busy(e.target, loadSubFonts);
+$('#fontOpen').onclick = e => busy(e.target, async () => {
+  try { const r = await api('/api/cover/fonts/open', { method: 'POST' }); msg('#mOutline', `打开了字体文件夹 ${r.dir}：把 .ttf / .otf / .ttc 放进去（不用安装），回来点「刷新」`, true); }
+  catch (err) { msg('#mOutline', err.message, false); }
+});
+$('#saveLook').onclick = e => busy(e.target, async () => {
+  if (!Object.keys(LOOKPICK).length) { msg('#mOutline', '没有要改的', false); return; }
+  try { const r = await api('/api/setup/sub-look', { method: 'PUT', body: LOOKPICK }); LOOKPICK = {}; msg('#mOutline', r.message, true); await load(); }
+  catch (err) { msg('#mOutline', err.message, false); }
+});
+addEventListener('resize', () => drawLook());
+$('#saveLead').onclick = e => busy(e.target, async () => {
+  const v = parseFloat($('#leadOut').value);
+  if (!(v >= 0 && v <= 2)) { msg('#mLead', '多停几秒要在 0～2 之间（0 = 说完就消失）', false); return; }
+  try { const r = await api('/api/setup/sub-timing', { method: 'PUT', body: { lead_out: v } }); msg('#mLead', r.message, true); await load(); }
+  catch (err) { msg('#mLead', err.message, false); }
+});
+// 出片编码：ENC 是 /api/setup 给的 encoder（encoder.status），ENCPICK 是点了还没保存的那个
+let ENC = null, ENCPICK = null;
+const encLabel = c => ((ENC && ENC.items || []).find(x => x.value === c) || {}).label || c;
+const encText = c => { const s = encLabel(c); return s + (/[一-鿿]$/.test(s) ? '编码' : ' 编码'); };
+function encNote(it, e) {  // 选项下面那一行：[文字, 颜色]
+  if (it.custom) return ['config.toml 里写的，不在可选项里，原样交给 ffmpeg', ''];
+  const onlyIgpu = !(e.candidates || []).length && (e.present || []).length;
+  if (it.value === 'auto') {
+    if (e.auto) return [`现在会用：${encLabel(e.auto)}${e.auto === 'libx264' ? (onlyIgpu ? '（只有核显，核显一般比 CPU 慢）' : '（没有能用的显卡）') : ''}`, e.auto === 'libx264' ? '' : 'ok'];
+    return [e.candidates.length ? `还没试过：第一次出片时按 ${e.candidates.map(encLabel).join(' → ')} 的顺序试` : '没检测到能编码的独显，会用 CPU', ''];
+  }
+  if (it.value === 'libx264') return ['总能用；出片时 CPU 会占满（CPU 不强的电脑上比独显慢）', ''];
+  if (!(it.gpus || []).length) return [`这台电脑没检测到 ${it.vendor} 显卡`, ''];
+  const g = it.gpus.join('、') + (it.igpu ? '（核显）' : ''), t = it.test;
+  const ig = it.igpu ? '；核显一般比 CPU 慢，「自动」不用它，要用就选它' : '';
+  if (!t) return [`${g} · 还没试过${ig}`, ''];
+  if (!t.ok) return [`${g} · 试过用不了：${t.tip || t.error || '没有错误信息'}`, 'bad', t.tip ? `ffmpeg 的原话：${t.error || ''}` : ''];
+  const fail = t.fails ? `；最近一次出片失败（${t.last_error || ''}），那条改用了 CPU` : '';
+  return [`${g} · 试过能用${t.sec != null ? `（1 秒测试画面 ${t.sec} 秒压完）` : ''}${fail}${ig}`, fail || it.igpu ? '' : 'ok'];
+}
+function drawEnc() {
+  const e = ENC;
+  if (!e) { $('#encGpus').textContent = '读不到出片编码的设置'; return; }
+  const cur = ENCPICK ?? e.value;
+  const ads = (e.adapters || []).map(a => a.name + (a.igpu ? '（核显）' : ''));
+  let head = e.error ? `读不到这台电脑的显卡：${e.error}` : ads.length ? `这台电脑的显卡：${ads.join('、')}` : '没读到这台电脑的显卡（能用 CPU；也可以手动选一种试试）';
+  if (e.value === 'libx264' && (e.candidates || []).length) head += `。现在设的是 CPU：检测到 ${e.candidates.map(encLabel).join('、')}，选「自动」改用显卡编码，出片时 CPU 不会占满`;
+  $('#encGpus').textContent = head;
+  const items = e.known ? e.items : [...e.items, { value: e.value, label: e.value, custom: true }];
+  const TITLE = { auto: '自动（推荐）', libx264: 'CPU' };
+  $('#encModes').innerHTML = items.map(it => {
+    const [txt, cls, raw] = encNote(it, e);
+    const off = it.vendor && !(it.gpus || []).length && it.value !== e.value && !(it.test && it.test.ok);  // 没这块显卡：灰掉（已经选了的照样显示）
+    const name = TITLE[it.value] || (it.vendor && it.vendor !== 'Intel' ? `${it.label}（${it.vendor}）` : it.label);
+    return `<button class="mode ${it.value === cur ? 'on' : ''}" data-v="${esc(it.value)}" ${off ? 'disabled' : ''}><b>${esc(name)}${it.value === e.value ? '（现在）' : ''}</b><span class="${cls}" ${raw ? `title="${esc(raw)}"` : ''}>${esc(txt)}</span></button>`;
+  }).join('');
+  $$('#encModes .mode').forEach(b => b.onclick = () => { ENCPICK = b.dataset.v === e.value ? null : b.dataset.v; drawEnc(); });
+  const eff = e.effective, bad = items.some(it => it.value === e.value && it.test && !it.test.ok);
+  pill('#pEnc', bad ? 'bad' : (eff && eff !== 'libx264') ? 'ok' : (e.value === 'libx264' && (e.candidates || []).length) ? 'warn' : 'dim',
+    e.value === 'auto' ? `自动：${eff ? encLabel(eff) : '还没试'}` : encLabel(e.value) + (bad ? '（试过用不了）' : ''));
+  const to = ENCPICK ? (TITLE[ENCPICK] ? TITLE[ENCPICK].replace('（推荐）', '') : encLabel(ENCPICK)) : '';
+  $('#saveEnc').textContent = ENCPICK ? `保存（改成${/^[A-Za-z]/.test(to) ? ' ' : ''}${to}）` : '保存';
+}
+$('#saveEnc').onclick = e => busy(e.target, async () => {
+  if (!ENCPICK) { msg('#mEnc', '没有要改的：先点上面一个选项', false); return; }
+  try { const r = await api('/api/setup/encoder', { method: 'PUT', body: { codec: ENCPICK } }); msg('#mEnc', r.message, true); await load(); }
+  catch (err) { msg('#mEnc', err.message, false); }
+});
+$('#savePv').onclick = e => busy(e.target, async () => {
+  const body = { fps: +$('#pvFps').value, threads: +$('#pvThr').value, low: $('#pvLow').checked, hwaccel: $('#pvHw').value };
+  try { const r = await api('/api/setup/preview', { method: 'PUT', body }); msg('#mPv', r.message, true); await load(); }
+  catch (err) { msg('#mPv', err.message, false); }
+});
+// 简介自动写哪几样：勾一下就存（PUT /api/setup/desc-parts），只影响之后起的标题
+async function saveParts(e) {
+  const parts = [...$('#uParts').querySelectorAll('input:checked')].map(i => i.dataset.part);
+  try { const r = await api('/api/setup/desc-parts', { method: 'PUT', body: { parts } }); msg('#mParts', r.message, true); }
+  catch (err) { msg('#mParts', err.message, false); e.target.checked = !e.target.checked; }
+}
+$('#uSrc').onchange = async e => {
+  try { const r = await api('/api/setup/desc-source', { method: 'PUT', body: { on: e.target.checked } }); msg('#mSrc', r.message, true); }
+  catch (err) { msg('#mSrc', err.message, false); e.target.checked = !e.target.checked; }
+};
+$('#draftOn').onchange = async e => {
+  try { const r = await api('/api/setup/draft', { method: 'PUT', body: { on: e.target.checked } }); msg('#mDraft', r.message, true); await load(); }
+  catch (err) { msg('#mDraft', err.message, false); e.target.checked = !e.target.checked; }
+};
+// 出片默认（第 7 步）：点了先记在 FINPICK，「保存」才写进 config.toml（PUT /api/setup/finish，只发改了的）
+let FIN = null, FINPICK = {};
+function drawFin() {
+  if (!FIN) return;
+  const cur = { ...FIN, ...FINPICK };
+  $('#fShade').innerHTML = (FIN.shades || []).map(x => `<button data-v="${esc(x.value)}">${esc(x.label)}</button>`).join('');
+  $('#fTitle').innerHTML = (FIN.title_forms || []).map(x => `<button data-v="${esc(x.value)}" title="${esc(x.tip || '')}">${esc(x.label)}</button>`).join('');
+  $('#fCover').innerHTML = (FIN.cover_forms || []).map(x => `<button data-v="${esc(x.value)}">${esc(x.label)}</button>`).join('');
+  // 片尾：「不加」+ 片尾文件夹里的每个；全局选的文件不在了也列出来、标上
+  const ots = FIN.outros || [], gone = FIN.outro && !ots.some(x => x.name === FIN.outro) ? [{ name: FIN.outro, error: '找不到了' }] : [];
+  $('#fOutro').innerHTML = '<button data-v="" title="成片最后不接东西">不加</button>' + [...ots, ...gone].map(x =>
+    `<button data-v="${esc(x.name)}" title="${esc(x.error ? x.error : `${x.duration} 秒 · ${x.width}×${x.height} · ${x.audio ? '有声音' : '没有声音（补静音）'}`)}">${esc(x.name)}${x.error ? '（读不出来）' : ''}</button>`).join('');
+  const STR = ['shade', 'title_form', 'cover_form', 'outro'];
+  for (const [id, k] of [['#fSubs', 'subs'], ['#fDm', 'danmaku'], ['#fSc', 'sc'], ['#fOutro', 'outro'], ['#fShade', 'shade'], ['#fTitle', 'title_form'], ['#fCover', 'cover_form']]) {
+    $(id).querySelectorAll('button').forEach(b => {
+      const v = STR.includes(k) ? b.dataset.v : b.dataset.v === '1';
+      b.classList.toggle('on', v === cur[k]);
+      b.onclick = () => { if (v === FIN[k]) delete FINPICK[k]; else FINPICK[k] = v; drawFin(); };
+    });
+  }
+  const sh = (FIN.shades || []).find(x => x.value === cur.shade);
+  const lab = (list, v) => ((list || []).find(x => x.value === v) || {}).label || '';
+  pill('#pFin', 'dim', `${cur.subs ? '压字幕' : '不压字幕'} · ${cur.danmaku ? '加弹幕' : '不加弹幕'} · ${cur.sc ? '贴 SC' : '不贴 SC'} · ${cur.outro ? '片尾 ' + cur.outro : '不接片尾'} · 封面${sh ? sh.label.split('（')[0] : ''} · 标题${lab(FIN.title_forms, cur.title_form)} · 封面字${lab(FIN.cover_forms, cur.cover_form)}`);
+  $('#finDirty').textContent = Object.keys(FINPICK).length ? '改了还没保存' : '';
+}
+// 片尾视频：传进片尾文件夹（POST /api/outros，请求体就是文件），传好了先选上，点「保存」才算全局
+$('#outroUp').onclick = () => $('#outroFile').click();
+$('#outroFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !FIN) return;
+  const btn = $('#outroUp'); btn.disabled = true; msg('#mFin', `正在传「${f.name}」（${(f.size / 1048576).toFixed(1)} MB）…`);
+  try {
+    const r = await fetch(`/api/outros?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `HTTP ${r.status}`);
+    FIN.outros = d.files;
+    if (d.file.name === FIN.outro) delete FINPICK.outro; else FINPICK.outro = d.file.name;
+    drawFin();
+    msg('#mFin', `传好了：「${d.file.name}」（${d.file.duration} 秒${d.file.audio ? '' : '，没有声音'}），已经选上；点「保存」才算全局片尾`, true);
+  } catch (err) { msg('#mFin', '没传上：' + err.message, false); }
+  finally { btn.disabled = false; }
+};
+$('#outroOpen').onclick = e => busy(e.target, async () => {
+  try { const r = await api('/api/outros/open', { method: 'POST' }); msg('#mFin', `打开了片尾文件夹 ${r.dir}：把视频拷进去，回来点「刷新」`, true); }
+  catch (err) { msg('#mFin', err.message, false); }
+});
+$('#outroRe').onclick = e => busy(e.target, async () => {
+  try { const d = await api('/api/outros'); if (FIN) { FIN.outros = d.files; drawFin(); } msg('#mFin', `片尾文件夹里有 ${d.files.length} 个视频`, true); }
+  catch (err) { msg('#mFin', err.message, false); }
+});
+$('#saveFin').onclick = e => busy(e.target, async () => {
+  if (!Object.keys(FINPICK).length) { msg('#mFin', '没有要改的', true); return; }
+  try { const r = await api('/api/setup/finish', { method: 'PUT', body: FINPICK }); FINPICK = {}; msg('#mFin', r.message, true); await load(); }
+  catch (err) { msg('#mFin', err.message, false); }
+});
+// AI 校对用哪个模型（第 9 步）：没有默认，点一行选上、「保存」才写进 config.toml；成绩是 proof.TESTED 里的（后端给）
+let PF = null, PFPICK = null;
+const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : '—';
+function drawProof() {
+  if (!PF) return;
+  const cur = PFPICK ?? PF.current, KEY = { local: '', ollama: '（本地，占显卡）', '': '（这台电脑还没有 key）' };
+  const bad = ([, , b, n]) => { const r = n ? b / n : 0; return `<b class="${r <= .1 ? 'lo' : r >= .25 ? 'hi' : ''}">${pct(b, n)}</b>`; };
+  $('#pfTab').innerHTML = `<tr><th></th><th>模型</th><th class="n" title="该改的里面改对了多少，越高越好">他/她/它<br>改对</th><th class="n" title="它提的建议里有多少是错的，越低越好">他/她/它<br>建议有错</th>
+      <th class="n" title="该改的错字里面改对了多少，越高越好">错字<br>改对</th><th class="n" title="它提的错字建议里有多少不该采纳，越低越好">错字<br>建议有错</th><th class="n" title="一条 90 句的片段，他 / 她 / 它和错字都查，大约多久、多少钱（按标价估）">查 90 句<br>大约</th><th>说明</th></tr>`
+    + PF.rows.map(r => { const t = r.tested;
+      return `<tr class="pick ${r.name === cur ? 'on' : ''}" data-m="${esc(r.name)}"><td><input type="radio" name="pfModel" value="${esc(r.name)}" ${r.name === cur ? 'checked' : ''} aria-label="${esc(r.model)}"></td>
+        <td class="n"><b>${esc(r.model)}</b>${t && t.good ? ' <span class="pill ok">推荐</span>' : ''}<div class="desc" style="margin:0">${esc(r.name)}${KEY[r.source] ?? ''}</div></td>`
+        + (t ? `<td>${pct(t.pron[0], t.pron[1])}</td><td>${bad(t.pron)}</td><td>${pct(t.typo[0], t.typo[1])}</td><td>${bad(t.typo)}</td>
+          <td class="n">${t.sec} 秒<br>¥${t.yuan}</td><td class="desc">${esc(t.note)}</td></tr>`
+        : `<td colspan="5" class="desc">没测过</td><td class="desc">${esc(r.desc)}</td></tr>`); }).join('');
+  $('#pfTab').querySelectorAll('tr.pick').forEach(tr => tr.onclick = () => { PFPICK = tr.dataset.m === PF.current ? null : tr.dataset.m; drawProof(); });
+  $('#pfNote').textContent = `${PF.tested_at} 用 18 段真实字幕测的（他 / 她 / 它该改的 97 个、错字 30 处，各跑两遍），答案是按文字标的、没听音频，样本不多，只当参考；`
+    + `价钱按标价估。也测过、不建议用所以没列：${PF.bad}`;
+  const row = PF.rows.find(r => r.name === PF.current);
+  pill('#pProof', row ? 'ok' : 'dim', row ? row.model : '没选，用不了');
+  $('#clearProof').classList.toggle('hide', !PF.current);
+  $('#pfDirty').textContent = PFPICK !== null ? '选了还没保存' : row ? '' : '还没选';
+}
+async function putProof(name) {
+  try { const r = await api('/api/setup/proof', { method: 'PUT', body: { model: name } }); msg('#mProof', r.message, true); await load(); }
+  catch (err) { msg('#mProof', err.message, false); }
+}
+$('#saveProof').onclick = e => busy(e.target, async () => {
+  if (PFPICK === null) { msg('#mProof', PF && PF.current ? '没有要改的' : '先在上面点一行，选一个模型', !!(PF && PF.current)); return; }
+  await putProof(PFPICK);
+});
+$('#clearProof').onclick = e => busy(e.target, () => putProof(''));
+$('#loudOn').onchange = async e => {
+  try { const r = await api('/api/setup/loudnorm', { method: 'PUT', body: { on: e.target.checked } }); msg('#mLoud', r.message, true); }
+  catch (err) { msg('#mLoud', err.message, false); e.target.checked = !e.target.checked; }
+};
+$('#saveNotify').onclick = e => busy(e.target, async () => {
+  const body = { events: $$('#nEvents input:checked').map(x => x.value), min_free_gb: +$('#nDisk').value || 0 };
+  const hooks = $('#nHooks').value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (hooks.length) body.webhooks = hooks;
+  if ($('#nSecret').value.trim()) body.secret = $('#nSecret').value.trim();
+  try { const r = await api('/api/setup/notify', { method: 'PUT', body }); $('#nHooks').value = ''; $('#nSecret').value = ''; msg('#mNotify', r.message, true); await load(); }
+  catch (err) { msg('#mNotify', err.message, false); }
+});
+$('#testNotify').onclick = e => busy(e.target, async () => {
+  msg('#mNotify', '正在发…');
+  try { const r = await api('/api/setup/notify/test', { method: 'POST' }); msg('#mNotify', r.message, r.ok); }
+  catch (err) { msg('#mNotify', err.message, false); }
+});
+$('#clearNotify').onclick = e => busy(e.target, async () => {
+  if (!e.target.dataset.armed) { e.target.dataset.armed = '1'; e.target.textContent = '再点一次：都删掉'; setTimeout(() => { delete e.target.dataset.armed; e.target.textContent = '都删掉'; }, 4000); return; }
+  try { const r = await api('/api/setup/notify', { method: 'PUT', body: { webhooks: [], secret: '' } }); msg('#mNotify', r.message, true); await load(); }
+  catch (err) { msg('#mNotify', err.message, false); }
+  delete e.target.dataset.armed; e.target.textContent = '都删掉';
+});
+$('#testEnc').onclick = e => busy(e.target, async () => {
+  msg('#mEnc', '正在试（每种显卡压 1 秒测试画面）…');
+  try {
+    const r = await api('/api/setup/encoder/test', { method: 'POST' });
+    ENC = r; drawEnc();
+    const tried = r.items.filter(it => it.test);
+    msg('#mEnc', tried.length ? tried.map(it => it.test.ok ? `${encText(it.value)}能用（${it.test.sec} 秒）` : `${encText(it.value)}用不了：${it.test.tip || it.test.error}`).join('；')
+      : '这台电脑没检测到能编码的显卡，没什么可试的：出片用 CPU', tried.length ? tried.some(it => it.test.ok) : undefined);
+  } catch (err) { msg('#mEnc', err.message, false); }
+});
+$('#finish').onclick = e => busy(e.target, async () => {
+  if (S && !S.ready && !e.target.dataset.armed) {  // 没设好时点两次才走
+    e.target.dataset.armed = '1'; e.target.textContent = '还没设好，再点一次也去审核页面';
+    setTimeout(() => { delete e.target.dataset.armed; e.target.textContent = '开始用 →'; }, 4000);
+    return;
+  }
+  try { const r = await api('/api/setup/finish', { method: 'POST' }); if (r.logs.length) toast(r.logs.join('；')); setTimeout(() => location.href = '/', 800); }
+  catch (err) { toast(err.message); }
+});
+load().catch(err => { $('#overall').innerHTML = `<span class="pill bad">读不到设置</span> ${esc(err.message)}`; });
+</script>
+</body>
+</html>

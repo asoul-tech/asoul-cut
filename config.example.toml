@@ -1,0 +1,195 @@
+# 复制为 config.toml 后按需修改；没写的项用代码里的默认值（src/asoul_cut/config.py）
+# 默认全走云端 API（不要显卡）；本地模型是可选的，配了才用。asoul-cut modules 查看各模块状态
+
+[paths]
+work_dir = "data/work"
+# ffmpeg = "C:/path/to/ffmpeg.exe"   # 留空自动查找
+
+[asr]
+backend = "volcengine"       # volcengine（火山引擎云端，带说话人，默认）/ 可选的本地模块：qwen3（Qwen3-ASR）、funasr（Paraformer）
+# 火山要在 secrets.toml 的 [volcengine] 填 api_key；本地的要 N 卡和 pip install -e ".[asr]"
+# device = "cuda:0"          # 本地转写用的显卡
+# danmaku_hotwords = true    # 每块音频取附近弹幕里刷得多的词当热词（和固定热词 hotwords 合起来 ≤ hotword_max 个）
+
+# [asr.volcengine]
+# offline_chunk_sec = 600    # 离线整场切块长度，几块并发送
+# live_chunk_sec = 300       # 实时模式每块长度
+# normalize = true           # 送识别前把轻声拉高（ASMR、耳语的场次不开会漏一半的字）
+# fallback = "qwen3"         # 接口一直失败时这一块改用本地后端（要装本地转写模块）；不写 = 直接报错
+
+[voiceprint]                 # 可选模块：声纹认成员（CPU，onnxruntime；发布包带了模型和嘉然、贝拉、乃琳的声纹，别人的自己注册，见说明书）
+enabled = "auto"             # auto = 模型和声纹库都有就用，true = 缺了提示，false = 不用。不开时说话人只留编号：单播字幕用主播样式，团播的字幕草稿标「待定」、在 Aegisub 里按编号改
+file = "data/voiceprints.json"   # asoul-cut voiceprint enroll <精听字幕.ass> <录播> --offset <片段起点秒> 注册
+threshold = 0.75             # 最像的成员相似度要达到它、且比第二像的高出 margin，否则标「待定」
+
+[vad]                        # 可选模块：本地 VAD（CPU，pip install -e ".[voice]"），补火山偶尔整段漏掉的话、微调字幕草稿起点
+enabled = "auto"             # auto = 模型在就用（发布包带了），false = 不用
+
+[llm]
+# 各环节用哪个模型（下面 [models] 或代码里 DEFAULTS["models"] 的名字；asoul-cut models 列出可选的）。
+# 云端模型的 key 在 secrets.toml 的同名一节（阿里是 [aliyun]）；local / local-vl 是本地 Ollama
+highlight = "deepseek"       # AI 定位
+title = "kimi"               # 标题（审核界面里可以每条临时换）
+cover = "qwen-flash"         # 挑封面帧（要能看图）
+check = "glm"                # 标题歪曲检查（只在审核界面提示）；和起标题用不同的模型
+correct = "glm"              # AI 修正转写（[correct] enabled = true 才用）
+topics = "deepseek"          # 话题时间线（asoul-cut topics）
+# proof = "kimi"             # AI 校对一段（审核页面「AI 校对…」）：没有默认，不写就不能用；设置页第 9 步有实测结果，在那里选就行
+# 下面是本地 Ollama 的设置，选了 local / local-vl 才用到
+host = "http://127.0.0.1:11434"
+model = "qwen3.5:9b"         # 需要 Ollama >= 0.32（think:false + JSON schema 的 bug 修复）
+num_ctx = 16384
+# models_dir = "D:/.ollama/models"   # start_live.cmd / asoul-cut ollama 启动 Ollama 时设成 OLLAMA_MODELS；不写用默认目录
+
+[highlight]
+window_sec = 480             # 每次喂给 LLM 的转写窗口
+overlap_sec = 120
+top_k_per_hour = 12          # 定稿保留的候选数按时长算：每小时几个（没进的标「落选」，不删）
+top_k_min = 3
+top_k = 30                   # 上限
+min_clip_sec = 20
+max_clip_sec = 300
+merge = true                 # 定稿前把相邻、同一话题的候选合成一个（问一次 LLM；中间无关的剪掉，出片时用转场接上）
+merge_gap_sec = 30           # 两个候选之间空出超过这么多秒就不考虑合并
+
+[title]
+# forms = ["summary", "retell", "key", "short"]   # 标题写法：概括 / 原话复述 / 关键原话 / 简短，一次一起起，第一种默认选上；[] = 不分写法、起 count 条
+# per_form = 2               # 每种写法几条
+# default_form = "summary"   # 没点别的时用哪种写法的第一条（设置页第 7 步改）
+count = 5                    # forms = [] 时起几条
+banned_rounds = 10           # 标题 / 封面字 / 简介含违禁词时换个说法重来，最多几轮；一条干净的都没有就停下让人起
+check = true                 # 起完标题再查一遍有没有歪曲事实（只提示）
+# desc_parts = ["live", "members"]   # 简介自动写哪几样：intro AI 的介绍 / live 直播时间和标题 / members 本场成员主页；[] 空着
+# banned_file = "data/banned_words.txt"   # 自己定的违禁词，每行一个：标题、封面字、简介里出现就让模型换说法
+
+# [prompts]                  # 各环节的提示词："" 内置 / data/prompts/<环节>/ 下的名字 / .txt 路径（asoul-cut prompts 查看）
+# title = "我的标题"
+# highlight = "D:/prompts/选片.txt"
+
+# [style]                    # 风格：选片偏好 + 标题语气 + 发挥尺度 + 热词，接在上面的提示词后面（审核页面左边「风格」里看、改）
+# default = "纯良温和"        # 内置 纯良温和 / 搞笑幽默 / 凸显感情 / 吸睛引流 / 梗点叙事 / 一眼看懂 / 详细预览；自己的写名字；处理录播、起标题时还能临时换
+# dir = "data/styles"        # 自己的风格放这里
+
+[correct]                    # AI 修正：改错字、补漏字，保留口语；存 transcript_ai.json，定位 / 起标题当增强版原文参考
+enabled = false              # 打开后每场多调一次大模型（两小时直播约 1500 句、25 次请求）
+# known_errors = ["小人 → 小然（嘉然自称「我们小然」）", "奶宝 → 乃宝（叫乃琳）", "坨坨 → 驼驼（圈内词）"]   # 常见识别错误，只提示模型、不做替换
+
+[topics]                     # 话题时间线（asoul-cut topics）
+enabled = true               # 定位前先分话题：定位参考话题和回扣、候选起点补到话题开头、简介交代回扣（每场多调一次 deepseek）
+snap_sec = 20                # 候选起点在话题开头之后不到这么多秒，就往前补到话题开头
+block_sec = 300              # 每次往后读多少秒
+confirm_sec = 60             # 新话题持续这么久才算前一个话题结束
+
+# [lore]                     # 成员常识：成员和圈内背景（每行一条），选片、话题、起标题、歪曲检查当背景知识带上（不进 AI 修正和热词）
+# enabled = true             # assets/lore.txt，每行一条；asoul-cut lore 看现在带了哪些
+# file = "assets/lore.txt"
+# warn_chars = 2000          # 现在每次全部带上，超过这么多字提示一次
+
+# [sc]                      # 回应 SC：转写里对上主播念 SC 的地方，对上的都出「回应SC」候选（不限个数，一条 SC 一个、接连念的首尾相接）；
+#                            # 成片里念的时候贴 SC 卡片（默认只贴候选自己那条，别的在审核页面勾）
+# shortest_sec = 5           # 回应很短也单独成条，最短这么长（下一条紧跟着念时会压到它开头一点）
+# read_cps = 4               # 卡片贴多久：「念完 + 2 秒」和「2 秒 + 字数 ÷ read_cps」取较晚的，限在 card_min_sec ~ card_max_sec
+# card_min_sec = 4
+# card_max_sec = 20
+# card_pos = "left"          # left 左上 / right 右上
+
+# [dmread]                   # 读弹幕：转写里对上主播念普通弹幕的地方，出「互动·读弹幕」候选（弹幕复读主播、跟弹幕刷梗、跟唱的不算）
+# enabled = true
+# per_hour = 6               # 每小时放出几个，其余标落选（0 = 不限）
+# lead_sec = 7               # 弹幕至少比主播开口早几秒才算念的（单播每场还会自己量，calibrate = false 关掉）
+# card = false               # 成片里默认贴不贴弹幕气泡（审核页面能给一条单独开）
+
+[render]
+video_codec = "auto"         # 出片编码：auto = 自动挑这台电脑能用的独显（N 卡 → A 卡 → Intel；只有核显或都不行用 CPU）；
+                             # 也能写死 libx264（CPU）/ h264_nvenc（N 卡）/ h264_amf（A 卡）/ h264_qsv（Intel）。设置页第 6 步能改
+cq = 21                      # 画质：CPU 的 crf（越小越清楚、文件越大）；显卡自动加一点，出的文件和 CPU 差不多大
+max_height = 1080            # 短边上限
+loudnorm = true              # 统一音量：先量这段的响度，再整体调到 loudness（调大后超出的少数尖峰用限幅器压一下，最多压 6 dB）。设置页第 6 步能关
+loudness = -16               # 目标响度 LUFS
+max_boost = 12               # 最多调大几 dB（太小声的录播不硬拉，底噪也会跟着变大）
+font = "Microsoft YaHei"
+transition = "fade"          # 多段拼接（合并的候选、审核时剪掉一段、跨录播文件）的默认转场：ffmpeg xfade 的转场名
+transition_sec = 0.5         # 常用：fade 叠化 / fadewhite 闪白 / fadeblack 闪黑 / smoothleft 平滑左推 / none 硬切
+outro = ""                   # 片尾（防撞片尾）：每条成片最后接上的视频，填片尾文件夹里的文件名；"" = 不加。设置页「出片默认」上传、选，审核页面能给一条单独选
+outro_dir = "data/outros"    # 片尾文件夹
+# 审核页面的低清预览（下播后后台一口气补几十条；1080p60 的录播解码全在 CPU 上）。设置页第 6 步能改
+preview_fps = 30             # 帧率上限，0 = 跟录播一样
+preview_threads = 4          # ffmpeg 最多几个线程，0 = 不限（CPU 几乎占满）
+preview_low_priority = true  # 低优先级：打游戏、别的程序要 CPU 时先让给它们
+preview_hwaccel = ""         # 显卡解码：""（不用）/ auto / cuda / d3d11va / qsv；CPU 再降一半左右，但占一点显卡；失败自动改回 CPU 解码
+
+[render.danmaku]             # 弹幕版（出片时打开「弹幕」，压不压字幕、贴不贴 SC 另选）：这段时间的弹幕按原时间滚动
+                             # 下面前九项是默认值：设置页能改，审核页面出弹幕版时能给一条单独改
+area = 0.45                  # 弹幕区从画面顶上往下占多少（0.1~0.9）；SC 卡片在它下面，字幕在底部
+dm = true                    # 画滚动弹幕（关了就只有 SC 卡片）
+offset = 4                   # 弹幕往后推几秒（-30~30，负数 = 提前）：录下来的画面比弹幕晚几秒，推后一点才像观众在回应画面
+scroll_sec = 10              # 一条滚动弹幕从右到左走几秒（3~30）
+font_scale = 1.0             # 字号倍数（1 = 横屏画面高的 4%、竖屏画面宽的 5%）
+line_height = 1.1            # 行距：每条轨道高 = 字号 × 它（1~3；越大上下隔得越开、轨道越少）
+opacity = 0.85               # 弹幕不透明度
+max_onscreen = 0             # 同屏最多几条；0 = 排得下就画（排不下的略过，不重叠）
+
+[subtitle]
+lead_out = 0.8               # 每句说完后字幕多停几秒再消失（0 = 说完就消失）；下一句先开始的直接接上，不重叠
+chain_gap = 0.3              # 多停以后离下一句不到这么多秒的也直接接上（不闪一下空白）
+font = ""                    # 字幕字体（设置页第 5 步选）："" = 微软雅黑加粗；"sys:simhei.ttf" 这台电脑装的；"lib:xxx.ttf" 字体文件夹 [cover] fonts 里放的
+size = 90                    # 字幕字号：1080p 横屏时的像素（40～160），别的分辨率等比缩
+lift = 0                     # 字幕往上抬画面高的百分之几（0 = 贴着底边，0～75）：画面底下有翻译、游戏字幕时抬上去；审核页面能给一条单独调
+outline = 6                  # 描边粗细：字号 90 时的像素（2～16），字号改了等比变
+lyrics = true                # 唱歌段用歌词库里的歌词纠正字幕、行首加 ♪；歌词库是空的就什么都不做
+# lyrics_dir = "data/lyrics"  # 歌词库：自己放 .lrc 文件，文件名「歌手 - 歌名.lrc」
+by_member = true             # 声纹认出成员的句子按成员色描边
+draft = true                 # finish 时顺手出一份给人在 Aegisub 里改的字幕草稿 clips/<id>/draft.ass（审核页面也能一条条单独出）
+draft_source = "review"      # 没单独选过的那些从哪来："review" 审核过的字幕（不送火山）；"asr" 重新送火山识别（要火山密钥，每条多二三十秒）；
+                             # 一条条选在审核页面「字幕草稿」那一行
+
+[subtitle.colors]            # 字幕样式名 → 描边色。按主播名自动选成员样式（标题有「团播」用通用），审核界面里可改
+"通用" = "#292929"
+"嘉然" = "#E799B0"
+"贝拉" = "#BD7D74"
+"乃琳" = "#576690"
+# "小明" = "#22AAFF"          # 自己加说话人：名字 = 颜色，加了就出现在标说话人的菜单里（设置页第 5 步也能加）
+
+[notify]                     # 群里收通知（可选，设置页第 8 步能填、能试发）：飞书 / 企业微信 / 钉钉群「自定义机器人」的 Webhook 地址
+# webhooks = ["https://open.feishu.cn/open-apis/bot/v2/hook/……"]   # 可以几个；地址等于机器人的钥匙，别发给别人
+# secret = ""                # 机器人开了「签名校验」时填（飞书、钉钉）
+# events = ["live_done", "disk", "api"]   # 跟直播收尾 / 磁盘快满 / 云端服务没钱或失败
+# min_free_gb = 20           # 录播姬目录、工作目录所在的盘剩不到这么多 GB 就提醒（0 = 不查）
+
+# 自己加一家 OpenAI 兼容的接口（key 写在 secrets.toml 的 [secret 名] api_key）：
+# [providers.openrouter]
+# base_url = "https://openrouter.ai/api/v1"
+# secret = "openrouter"
+# [models.my-model]
+# provider = "openrouter"
+# model = "厂商/模型名"
+# response_format = "json_object"   # 服务端不支持 json_schema 时；本地按 schema 校验，不合格重试
+# desc = "下拉框里显示的说明"
+
+[cover]
+use_vlm = true               # 用看图模型（llm.cover）从候选帧里挑封面；false = 按清晰度挑
+vlm_model = "gemma4:e4b"     # 选本地 local-vl 时用的 Ollama 模型；qwen3-vl:8b 关不掉 thinking，慢且偶尔空输出
+# 叠在画面上、封面字下面的图（速度线、表情贴纸这类带透明的 PNG，素材自己准备）；x / y 是图中心位置（0～1），w 是宽占封面宽的比例
+# overlays = [{ file = "assets/cover/速度线.png", x = 0.5, y = 0.5, w = 1.0, opacity = 0.8 }]
+# layout = ""                # 封面样式的默认：""（大字，黄白两色在下面）/ "quote"（摞原话，几句原话摞在上面）；审核页面每条还能单独选
+# text_form = "summary"      # 大字封面默认用哪种写法的字：summary 概括 / key 关键原话 / retell 原话复述 / short 简短（几种起标题时一起起，审核页面点一条换上；设置页第 7 步改）
+# 表情库（审核页面左边「表情库」导入、管理）：封面编辑器里贴的表情、emoji、图片都在这，一个子文件夹一组；
+# 乃琳/、嘉然/ 这样成员名的组（团播用 A-SOUL/）是「摞原话」封面右下角自动贴的 Q 版表情。素材自己准备、版权自己负责
+# stickers = "data/stickers"
+# auto_sticker = true         # false = 「摞原话」封面不自动贴成员表情（封面编辑器里照样能自己贴）
+
+[hook]                       # 录播姬 Webhook 接收端（asoul-cut hook），录播姬设置里 Webhook V2 填 http://127.0.0.1:8766/bililive
+# recorder_dir = "D:/录播姬"  # 录播姬的工作目录（录播姬设置里能看到；Webhook 只给相对路径），用直播跟随时必填
+# rooms = [22625027]         # 只跟这些房间；不写 = 全跟。嘉然 22637261、贝拉 22632424、乃琳 22625027、心宜 30849777、思诺 30858592
+# idle_sec = 60              # 收不到「文件写完」通知时，多少秒没有新数据视为录制结束
+# max_jobs = 3               # 同时最多跟几个录播文件，多的排队；用本地转写时只跟一个（显存只够一个）
+
+[watch]                      # 看直播（asoul-cut watch）：审核页面左边「看直播」点了才起，单独一个命令行窗口（关掉它 = 停止），追着读录播目录里正在写的文件
+# port = 8772                # 看直播页面 http://127.0.0.1:8772
+# idle_min = 0               # 没人看这么多分钟自己退出（0 = 不自己退，关窗口才停）
+
+[web]                        # 网络访问（可选）：审核页面和看直播默认只在这台电脑上打开；要从别的电脑 / 手机打开，listen 填 "0.0.0.0"，再运行 asoul-cut web password 设访问密码
+# listen = "0.0.0.0"         # 两个页面都听局域网（不写 = 只听 127.0.0.1）；Windows 防火墙第一次会问，选「专用网络」允许。没设访问密码时别的设备一律打不开
+# trust_local = true         # 这台电脑自己打开不用输密码；放到服务器上、前面有反向代理（请求都从 127.0.0.1 来）时改 false
+# session_days = 30          # 输过一次访问密码，这个浏览器多少天内不用再输（改密码后都要重输）
+# auth_file = "data/web_auth.json"  # 访问密码的哈希和签 cookie 的钥匙（不进 git，别拷给别人）

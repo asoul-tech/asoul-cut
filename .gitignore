@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# 录播、工作目录、日志、自己放的字体 / 表情 / 歌词 / 声纹：都在 data/，不进仓库
+data/
+# 声纹、VAD 模型
+models/
+assets/voiceprints.json
+
+# 自己的配置和密钥
+config.toml
+secrets.toml
+
+# 发布包
+dist/

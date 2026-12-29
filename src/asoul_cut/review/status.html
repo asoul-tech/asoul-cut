@@ -1,0 +1,1208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运行状态 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<style>
+/* 只用 theme.css 里的变量，三套主题共用 */
+.page { display: flex; flex-direction: column; gap: 16px; }
+.page-head { margin-bottom: 0; align-items: center; }
+.page-head .ttl { min-width: 0; max-width: 820px; }
+.about { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 14px; font-size: 13px; color: var(--text2);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.about svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; color: var(--accent-text); }
+.about b { font-weight: 600; color: var(--text); }
+.banner { padding: 10px 14px; border-radius: var(--r-sm); font-size: 13px; border: 1px solid var(--bad-line); background: var(--bad-soft); color: var(--bad-text); }
+.banner.info { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+/* 云端服务没钱 / 失败（/api/runtime 的 outages）：一家一条，带怎么办和「已充值，继续」 */
+.outs { display: flex; flex-direction: column; gap: 8px; }
+.out { padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid var(--bad-line); background: var(--bad-soft); color: var(--text);
+       display: flex; gap: 12px; align-items: flex-start; }
+.out.temp { border-color: var(--warn-line, var(--bad-line)); }
+.out .ob { flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; }
+.out .ob b.t { color: var(--bad-text); font-size: 14px; }
+.out .ob .raw { color: var(--text2); font-size: 12px; overflow-wrap: anywhere; }
+.out .ob ul { margin: 4px 0 0; padding-left: 18px; }
+.out .oa { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+/* 体检（/api/health，health.py）：每条一行，左边颜色条按轻重 */
+.health .hint { margin: 0 0 10px; font-size: 12px; color: var(--text2); }
+.health > .hint, .health > #healthBody { padding: 0 14px; }
+.health > #healthBody { padding-bottom: 12px; }
+.health .hrec { margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--text); }
+.health .hrec .dim { font-weight: 400; }
+.hi { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; margin: 6px 0; border-radius: var(--r-sm);
+      border: 1px solid var(--line); border-left: 4px solid var(--line); background: var(--panel2); font-size: 13px; line-height: 1.6; }
+.hi.bad { border-left-color: var(--bad); background: var(--bad-soft); }
+.hi.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.hi.info { border-left-color: var(--accent-line); }
+.hi .hb { flex: 1; min-width: 0; }
+.hi .ht { font-weight: 600; color: var(--text); }
+.hi .hd { color: var(--text2); overflow-wrap: anywhere; }
+.hi .hf { color: var(--text); }
+.hi .ha { display: flex; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+.hi .lv { font-size: 11px; border-radius: 4px; padding: 0 6px; margin-right: 6px; color: var(--text2); border: 1px solid var(--line); }
+.hi.bad .lv { color: var(--bad-text); border-color: var(--bad-line); }
+.hi.warn .lv { color: var(--warn-text); border-color: var(--warn-line); }
+.btnlink { text-decoration: none; display: inline-flex; align-items: center; }
+@media (max-width: 640px) { .hi { flex-direction: column; } }
+/* 同一场之前录好、还没处理的录播（接收端没开的时候录的，/api/runtime 的 missed）：人点「补上」才跟 */
+.miss { padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid var(--warn-line, var(--accent-line)); background: var(--warn-soft, var(--accent-soft));
+        color: var(--text); font-size: 13px; line-height: 1.6; }
+.miss b.t { font-size: 14px; color: var(--warn-text, var(--text)); }
+.miss ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.miss li { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); min-width: 0; }
+.miss li .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.miss .ma { display: flex; gap: 8px; margin-top: 8px; }
+.page.quitted .svcs, .page.quitted .cols { opacity: .55; pointer-events: none; } /* 退出以后：上面的状态已经过时了 */
+/* 退出程序：弹窗里列出还有什么在做，能一个个停，或者等做完再退；正在等着退出时页面顶上一条 */
+.qbox { width: 620px; max-height: 86vh; overflow: auto; }
+.qsec { margin: 12px 0 0; }
+.qsec h4 { margin: 0 0 2px; font-size: 13px; }
+.qsec h4 + .qnote { margin: 0 0 4px; }
+.qrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; min-width: 0; }
+.qrow .qt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qrow .qd { color: var(--dim); font-size: 12px; }
+.qnote { font-size: 12px; color: var(--text2); line-height: 1.6; margin: 2px 0 0; }
+.qacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.qacts .sp { flex: 1; }
+.exitbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; border-radius: var(--r-sm);
+           border: 1px solid var(--warn-line, var(--accent-line)); background: var(--warn-soft, var(--accent-soft)); font-size: 13px; }
+.exitbar .eb { flex: 1; min-width: 240px; line-height: 1.6; }
+.exitbar[hidden] { display: none; }
+.exitbar > svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--warn-text, var(--accent-text)); }
+
+/* 服务卡片 */
+.svcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.svc { padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.svc-h { display: flex; align-items: center; gap: 8px; }
+.svc-h h3 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-h .chip { margin-left: auto; }
+.svc-addr { font-size: 12px; color: var(--text2); overflow-wrap: anywhere; }
+.svc-sub { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-note { font-size: 12px; color: var(--dim); }
+.svc-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+.svc.skeleton { min-height: 128px; }
+
+/* 下面两栏：正在做的事 + 日志；窄屏叠起来 */
+.cols { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.cols > .card { min-width: 0; display: flex; flex-direction: column; height: max(440px, calc(100vh - 380px)); }
+.card h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+
+.tasklist { flex: 1; overflow-y: auto; }
+.task { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.task.ended { opacity: .72; }
+.task-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-t { font-weight: 500; font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-h .tc, .task-h .dim { font-size: 12px; white-space: nowrap; }
+.task-d { font-size: 12px; color: var(--text2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 压片、量响度这类有进度的那一步好久没往前走（runtime.stalled）：那一行和进度条标黄 */
+.task-d.stall { color: var(--warn-text); }
+.bar.part.stall > i { background: var(--warn-text); }
+.task-a { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.task-a button.link { font-size: 12px; }
+.st { color: var(--dim); }
+.st.running { color: var(--accent-text); }
+.st.waiting { color: var(--warn-text); }
+.st.done { color: var(--ok-text); }
+.st.error, .st.stopped { color: var(--bad-text); }
+.st.paused { color: var(--warn-text); }
+.st.cancelled { color: var(--dim); }
+.task-a .hint { color: var(--dim); }
+.task-a button.sm svg { width: 13px; height: 13px; }
+.bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--accent); transition: width .4s; }
+.bar.run > i { width: 100%; background: repeating-linear-gradient(90deg, var(--accent) 0 12px, var(--accent-soft) 12px 20px);
+  animation: slide 1s linear infinite; }
+.bar.done > i { width: 100%; background: var(--ok-text); }
+.bar.error > i { width: 100%; background: var(--bad-text); }
+.bar.pause > i { width: 100%; background: repeating-linear-gradient(90deg, var(--warn-text) 0 12px, transparent 12px 20px); opacity: .55; }
+@keyframes slide { from { background-position: 0 0; } to { background-position: 20px 0; } }
+@media (prefers-reduced-motion: reduce) { .bar.run > i { animation: none; } }
+.none { padding: 28px 18px; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.7; }
+
+/* 日志 */
+.logbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.logbar .seg { flex-wrap: wrap; }
+.lv { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); cursor: pointer; user-select: none; }
+.lv.warn-text { color: var(--warn-text); } .lv.bad-text { color: var(--bad-text); }
+#q { width: 160px; min-height: 30px; font-size: 12px; }
+.keychip { gap: 4px; padding-right: 2px; font-size: 12px; max-width: 240px; }
+.keychip[hidden] { display: none; }
+.keychip b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.keychip button { min-height: 18px; height: 18px; width: 18px; padding: 0; border-radius: 9px; border: 0; background: transparent; color: inherit; }
+.keychip button:hover { background: var(--panel2); }
+.keychip svg { width: 12px; height: 12px; }
+#runSel { min-height: 30px; font-size: 12px; max-width: 300px; }
+#histChip[hidden] { display: none; }
+.logbody { flex: 1; min-height: 0; overflow: auto; background: var(--bg); font: 12px/20px var(--mono); padding: 6px 0; }
+.logbody:focus { outline: none; }
+.logbody:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.row { display: grid; grid-template-columns: 62px 66px minmax(0, 1fr); gap: 10px; padding: 1px 14px; }
+.row:hover { background: var(--hover); }
+.row .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+.row .tag { justify-self: start; align-self: start; margin-top: 1px; padding: 0 6px; border-radius: 4px; font: 11px/18px var(--font); white-space: nowrap;
+  background: var(--panel2); color: var(--text2); }
+.row .m { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
+.row .k { color: var(--dim); margin-right: 6px; }
+.row button.k { all: unset; color: var(--dim); margin-right: 6px; cursor: pointer; border-radius: 3px; }
+.row button.k:hover { color: var(--accent-text); text-decoration: underline; }
+.row button.k:focus-visible { outline: 2px solid var(--accent); }
+.row.warn { background: var(--warn-soft); } .row.warn .m { color: var(--warn-text); }
+.row.err { background: var(--bad-soft); } .row.err .m { color: var(--bad-text); }
+.row mark { background: var(--accent-soft); color: inherit; border-radius: 2px; box-shadow: 0 0 0 1px var(--accent-line); }
+.tag.s-hook { background: var(--info-soft); color: var(--info-text); }
+.tag.s-follow { background: var(--accent-soft); color: var(--accent-text); }
+.tag.s-render { background: var(--ok-soft); color: var(--ok-text); }
+.tag.s-prep { background: transparent; box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--accent-text); }
+.tag.s-review { background: var(--panel2); color: var(--text2); }
+.tag.s-sys { background: transparent; color: var(--dim); }
+.logbody .none { font-family: var(--font); }
+.logfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.logfoot .path { font-family: var(--mono); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; }
+#followBtn .dot { width: 6px; height: 6px; }
+#followBtn[hidden] { display: none; }
+#followBtn[aria-pressed="false"] .dot { background: var(--faint); }
+
+/* 费用、这台电脑（页面最下面） */
+.cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 16px; align-items: start; scroll-margin-top: 16px; }
+.cols2 > .card { min-width: 0; }
+.ubody, .mbody { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kpi { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); min-width: 0; }
+.kpi .k { font-size: 12px; color: var(--dim); }
+.kpi .v { font-size: 22px; font-weight: 600; line-height: 1.3; color: var(--text); }
+.kpi .s { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.days { position: relative; }
+.days-h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+.days-h b { color: var(--text2); font-weight: 500; }
+.dbars { display: flex; align-items: flex-end; gap: 2px; height: 76px; border-bottom: 1px solid var(--line2); }
+.dbar { flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%; border-radius: 4px 4px 0 0; }
+.dbar > i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--accent-line); }
+.dbar.today > i { background: var(--accent); }
+.dbar:hover, .dbar:focus-visible { background: var(--hover); }
+.dbar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.daxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; z-index: 5; pointer-events: none; padding: 6px 9px; font-size: 12px; line-height: 1.5; white-space: nowrap; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r-sm); box-shadow: var(--shadow); transform: translate(-50%, calc(-100% - 6px)); }
+.tip[hidden] { display: none; }
+.uwrap { overflow-x: auto; }
+.utab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.utab th { text-align: left; font-weight: 400; color: var(--dim); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.utab td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text2); }
+.utab tr:last-child td { border-bottom: 0; }
+.utab th:first-child, .utab td:first-child { padding-left: 0; }
+.utab th:last-child, .utab td:last-child { padding-right: 0; }
+.utab .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.utab td b { color: var(--text); font-weight: 500; }
+.utab .sub { font-size: 11px; color: var(--dim); margin-top: 1px; overflow-wrap: anywhere; }
+.utab .chip { margin-left: 4px; vertical-align: 1px; }
+details.prices > summary { cursor: pointer; font-size: 12px; color: var(--accent-text); width: max-content; }
+details.prices[open] > summary { margin-bottom: 6px; }
+.unote { margin: 0; font-size: 12px; color: var(--dim); line-height: 1.6; }
+.unote a { color: var(--accent-text); }
+.spec { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1.5; }
+.specs { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; font-size: 12px; margin: 0; }
+.specs dt { color: var(--dim); } .specs dd { margin: 0; color: var(--text2); overflow-wrap: anywhere; }
+.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; }
+.meter-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.meter-h b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { height: 6px; border-radius: 3px; background: var(--accent-soft); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter.warn { background: var(--warn-soft); } .meter.warn > i { background: var(--warn); }
+.meter.bad { background: var(--bad-soft); } .meter.bad > i { background: var(--bad); }
+.sub-h { font-size: 12px; color: var(--dim); margin: 0 0 4px; }
+
+@media (max-width: 1080px) {
+  .cols, .cols2 { grid-template-columns: minmax(0, 1fr); }
+  .cols > .card.tasks { height: auto; max-height: 420px; }
+  .cols > .card.logs { height: 70vh; min-height: 420px; }
+}
+@media (max-width: 760px) {
+  .page-head .sp { display: none; }
+  .logbar .sp { display: none; }
+  #q { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="status"></nav>
+<main class="page" style="max-width:none">
+  <header class="page-head">
+    <div class="ttl">
+      <h1>运行状态</h1>
+      <p>审核页面、录播姬接收端都在同一个程序里跑，只有一个命令行窗口；关掉它就全部停止，正在跟的直播下次启动从断点继续。</p>
+    </div>
+    <div class="sp"></div>
+    <a class="btn ghost" id="costLink" href="#usage" title="模型调用的估算费用（页面最下面）" hidden></a>
+    <button class="ghost" id="openLogs" title="在资源管理器里打开 data/logs（每天一个日志文件）"><span data-ico="open"></span>打开日志文件夹</button>
+    <button class="bad" id="quitBtn" title="停掉审核页面和录播姬接收端，命令行窗口会自己关掉"><span data-ico="power"></span><span class="lbl">退出程序</span></button>
+  </header>
+
+  <p class="about"><span data-ico="help"></span><span>
+    这一页看程序的各部分是不是在正常跑。<b>上面一排</b>是各个服务：审核页面、录播姬接收端（录播姬开播就通知它）、磁盘空间（录播姬目录、工作目录所在的盘还剩多少，不够了标红；「设置」第 8 步配了群通知的还会在群里提醒）、本地模型。
+    <b>左下</b>是正在做的事：跟直播、处理录播、出片，排着队的也在这；排着的能「先做这个」「取消」，
+    正在跟的直播能「暂停」（转写到哪都记着，点「继续」从断点接着跟）；出片、处理录播开始了就做完才停。
+    出片那一行写着<b>现在在哪一步</b>（起标题、量响度、压片 45%、画封面……），一步做久了会写已经多久；压片、量响度一分钟没往前走就<b>标黄、写「可能卡住了」</b>，日志里也会记一句。
+    火山、百炼<b>没钱了或者调不通</b>时，最上面出一条红色提醒（哪家、什么问题、去哪充值、哪些事停下了），跟直播停在断点等着、录播姬照录；
+    充值或换好 key 后点提醒上的「已充值，继续」：先试一下通了没有，通了就从断点接着跟，停下的出片、起标题、处理录播重新排上。
+    程序比开播晚启动也没关系：<b>录播姬正在录的文件自动接着跟</b>；同一场之前已经录好、还没处理的文件（断流重连切出来的前几段）只在这里提示，点「补上」才从头转写、选片。<b>右下</b>是日志：出了问题先看黄色、红色的行，
+    可以按来源筛、搜关键词，点某个任务的「只看它的日志」，或者点日志里的片段编号（比如 c13）只看那个任务的。
+    <b>重启以后之前的日志也看得到</b>：日志左上角的下拉框切到「之前的启动」里的某一次（每次启动单独记一份），
+    或者某一天的整个日志文件（那天的几次启动都在里面）。日志都存在 <code>data/logs</code>。
+    <b>最下面</b>是调模型花了多少钱（按官网标价估算）和这台电脑的配置、资源占用。
+  </span></p>
+
+  <div class="exitbar" id="exitBar" role="status" hidden></div>
+  <div class="banner" id="banner" role="alert" hidden></div>
+  <div class="outs" id="outs" role="alert" aria-live="polite"></div>
+  <div class="outs" id="missed" aria-live="polite"></div>
+
+  <section class="card health" id="healthCard" aria-labelledby="healthH">
+    <div class="card-h"><h2 id="healthH">可能出了什么问题</h2><span class="dim" id="healthN"></span><div class="sp"></div>
+      <label class="dim" for="healthDays" style="font-size:12px">看</label>
+      <select id="healthDays" class="sm" aria-label="看最近几天的录播"><option value="1">最近 1 天</option><option value="3" selected>最近 3 天</option><option value="7">最近 7 天</option></select>
+      <button class="sm ghost" id="healthRe" title="现在重新查一遍">重新查</button>
+      <a class="sm ghost btnlink" href="/faq" title="常见问题和修法（左边「常见问题」）">常见问题</a></div>
+    <p class="hint">自己能查出来的问题都列在这儿：最近录的每个文件（录播中途断过、转写缺了一段、跟直播提前收了尾……）和这台电脑的设置。
+      每条写着怎么修，能一键做的有按钮；「怎么修」链到常见问题里那一条。服务、正在做的事、API 没钱这些在上下几块里，不在这儿重复。</p>
+    <div id="healthBody" class="dim">在查最近的录播…</div>
+  </section>
+
+  <section class="svcs" id="svcs" aria-label="各个服务">
+    <div class="card svc skeleton"></div><div class="card svc skeleton"></div><div class="card svc skeleton"></div><div class="card svc skeleton"></div>
+  </section>
+
+  <div class="cols">
+    <section class="card tasks" aria-labelledby="tasksH">
+      <div class="card-h"><h2 id="tasksH">正在做的事</h2><span class="dim" id="taskN"></span></div>
+      <div class="tasklist" id="tasks"><div class="none">读取中……</div></div>
+    </section>
+
+    <section class="card logs" aria-label="日志">
+      <div class="logbar">
+        <label class="sr-only" for="runSel">看哪次启动的日志</label>
+        <select id="runSel" title="重启以后之前的日志从文件里读：切到之前的某次启动，或者某一天的整个日志文件"><option value="">这次启动（实时）</option></select>
+        <span class="chip line" id="histChip" hidden title="从日志文件里读的，不会自动更新；切回「这次启动（实时）」看现在的">之前的，不自动更新</span>
+        <div class="seg" id="srcSeg" role="group" aria-label="日志来源"></div>
+        <span class="chip accent keychip" id="keyChip" hidden>只看 <b id="keyName"></b><button id="keyClear" title="不再只看这个任务" aria-label="不再只看这个任务"><span data-ico="x"></span></button></span>
+        <div class="sp"></div>
+        <label class="lv"><input type="checkbox" data-lv="info" checked>信息</label>
+        <label class="lv warn-text"><input type="checkbox" data-lv="warn" checked>警告</label>
+        <label class="lv bad-text"><input type="checkbox" data-lv="err" checked>错误</label>
+        <label class="sr-only" for="q">搜索日志</label>
+        <input id="q" type="search" placeholder="搜索日志" autocomplete="off">
+      </div>
+      <div class="logbody" id="logbody" role="log" aria-live="off" aria-label="日志内容" tabindex="0"></div>
+      <div class="logfoot">
+        <button class="sm ghost" id="followBtn" aria-pressed="true" title="新日志来了自动滚到最下面；往上翻会自动停下"><span class="dot ok"></span>跟着最新的滚动</button>
+        <span class="dim" id="logInfo"></span>
+        <div class="sp"></div>
+        <span class="path" id="logFile"></span>
+      </div>
+    </section>
+  </div>
+
+  <div class="cols2" id="usage">
+    <section class="card" aria-labelledby="usageH">
+      <div class="card-h"><h2 id="usageH">模型调用费用</h2><span class="chip line" title="按各家官网标价估算：免费额度、资源包、缓存折扣都没扣">估算</span>
+        <div class="sp"></div>
+        <div class="seg" id="uSeg" role="group" aria-label="本月的费用按什么分"><button data-k="model">按模型</button><button data-k="rec">按录播</button><button data-k="stage">按环节</button></div></div>
+      <div class="ubody" id="ubody"><div class="none">读取中……</div></div>
+    </section>
+    <section class="card" aria-labelledby="sysH">
+      <div class="card-h"><h2 id="sysH">这台电脑</h2><div class="sp"></div><span class="dim" id="sysEvery" style="font-size:12px"></span></div>
+      <div class="mbody" id="mbody"><div class="none">读取中……</div></div>
+    </section>
+  </div>
+</main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="quitDlg" role="dialog" aria-modal="true" aria-labelledby="quitTtl">
+  <div class="mbox qbox">
+    <div class="mhead"><span id="quitTtl">退出程序：还有这些在做</span><button class="ghost sm" id="quitClose">先不退</button></div>
+    <div id="quitBody"></div>
+    <div class="qacts" id="quitActs"></div>
+  </div>
+</div>
+
+<script>
+// 运行状态页：每 5 秒拉 /api/runtime（服务、正在做的事），每 2 秒按 id 增量拉 /api/logs。
+// 日志切到之前的启动 / 某一天（L.run）时不增量拉，从 /api/logs/history 一次读出来（来源、任务、搜索交给后端筛）。
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const clock = t => { const d = new Date(t * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const fullTime = t => { const d = new Date(t * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock(t)}`; };
+const dur = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+
+const SOURCES = [['', '全部'], ['接收端'], ['跟随直播'], ['出片'], ['处理录播'], ['审核页面']];
+const SRC_CLS = { '接收端': 's-hook', '跟随直播': 's-follow', '出片': 's-render', '处理录播': 's-prep', '审核页面': 's-review' };
+const CHIP = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'info', off: '' };
+const KIND = { '跟随直播': 'accent', '出片': 'ok', '成片预览': 'ok', '处理录播': 'info', '话题时间线': 'line' };
+const CAP = 3000; // 页面里最多留多少条日志
+
+let stopped = false; // 点了「退出程序」以后不再拉
+let offset = 0; // 服务器时间 - 浏览器时间（同一台电脑，基本是 0）
+let fails = 0;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+function banner(msg, kind) {
+  const b = $('#banner');
+  b.hidden = !msg;
+  b.textContent = msg || '';
+  b.className = 'banner' + (kind ? ' ' + kind : '');
+}
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+async function post(url) {
+  const r = await fetch(url, { method: 'POST' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || `出错了（HTTP ${r.status}）`);
+  return d;
+}
+async function postJSON(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || `出错了（HTTP ${r.status}）`);
+  return d;
+}
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) { // 老浏览器 / 没权限：用隐藏的输入框复制
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e2) { /* 复制不了就算了 */ }
+    ta.remove();
+  }
+  toast(`已复制：${text}`);
+}
+function icons(root) {
+  root.querySelectorAll('[data-ico]').forEach(el => { el.outerHTML = ico(el.dataset.ico); });
+}
+
+// ---------- 服务和正在做的事 ----------
+
+let svcHTML = '', taskHTML = '';
+
+function actions(s) {
+  const out = [];
+  if (s.id === 'review') out.push(`<button class="sm" data-copy="${esc(s.addr)}/">${ico('copy')}复制地址</button>`);
+  if (s.id === 'hook' && s.running) out.push(`<button class="sm" data-copy="${esc(s.addr)}" title="录播姬 → 设置 → Webhook V2 填这个地址">${ico('copy')}复制 Webhook 地址</button>`);
+  if (s.id === 'hook' && s.state === 'warn') out.push(`<a class="btn sm" href="/setup#sRec">${ico('sliders')}去设置</a>`);
+  if (s.id === 'disk') out.push(`<a class="btn sm" href="/storage" title="工作目录每场直播占了多少；清掉能重新生成的预览、成片、转写音频">${ico('disk')}看哪场占得多</a>`);
+  if (s.id === 'ollama' && s.state === 'off') out.push(`<a class="btn sm" href="/setup" title="设置页的「模块」里看本地模型开没开">${ico('sliders')}去设置</a>`);
+  return out.join('');
+}
+
+// ---------- 云端服务没钱 / 失败 ----------
+const OUT = { busy: '', armed: '' };
+function renderOutages(list) {
+  const box = $('#outs');
+  if (OUT.busy) return;  // 正在试 / 补做：别把按钮上的「试一下……」刷掉
+  box.innerHTML = list.map(o => {
+    const aff = o.affected || [];
+    const when = new Date(o.since * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<div class="out ${esc(o.kind)}">
+      <div class="ob"><b class="t">${esc(o.service)}：${esc(o.kind_label)}</b>（${esc(when)} 起，失败 ${o.count} 次）<br>
+        ${esc(o.help)}，弄好后点右边的「${esc(o.button)}」。${o.note ? `<br>${esc(o.note)}` : ''}
+        <div class="raw">原话：${esc(o.message)}</div>
+        ${aff.length ? `<div>受影响的（「${esc(o.button)}」时补做）：<ul>${aff.map(a => `<li>${esc(a.what || a.key)}</li>`).join('')}</ul></div>`
+                     : '<div class="dim">现在没有停下来的事；跟直播碰上了会停在断点等着。</div>'}
+      </div>
+      <div class="oa"><button class="primary" data-out="resume" data-prov="${esc(o.provider)}" title="先试一下这家服务（几乎不花钱），通了就把受影响的补做">${ico('play')}${esc(o.button)}</button>
+        <button class="ghost sm${OUT.armed === o.provider ? ' armed' : ''}" data-out="dismiss" data-prov="${esc(o.provider)}" title="不补做、只去掉这条提醒（已经自己处理过了）；停下的跟直播在「正在做的事」里还能单独点「继续」">${OUT.armed === o.provider ? '确定关掉？' : '关掉提醒'}</button></div>
+    </div>`;
+  }).join('');
+}
+async function outAct(btn) {
+  const prov = btn.dataset.prov, act = btn.dataset.out;
+  if (act === 'dismiss' && OUT.armed !== prov) {  // 点两次：关掉以后不会补做
+    OUT.armed = prov; btn.classList.add('armed'); btn.textContent = '确定关掉？';
+    setTimeout(() => { if (OUT.armed === prov) { OUT.armed = ''; pullRuntime(); } }, 4000);
+    return;
+  }
+  OUT.armed = '';
+  OUT.busy = prov;
+  btn.disabled = true;
+  if (act === 'resume') btn.innerHTML = '<span class="spin" aria-hidden="true"></span>试一下通了没有……';
+  try {
+    const r = await fetch(`/api/outages/${act}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: prov }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) toast(d.detail || `出错了（HTTP ${r.status}）`);
+    else if (act === 'dismiss') toast('提醒关掉了');
+    else if (!d.ok) toast(d.message);
+    else toast(`${d.message}。${(d.redone || []).length ? `补做：${d.redone.join('；')}` : '没有要补做的'}${(d.failed || []).length ? `。没做成：${d.failed.join('；')}` : ''}`);
+  } catch (e) { toast(`出错了：${e.message}`); }
+  OUT.busy = '';
+  pullRuntime();
+  if (window.AsoulRail) AsoulRail.refresh();
+}
+
+// ---------- 同一场之前录好、还没处理的录播（接收端没开的时候录的）：人确认了才补 ----------
+let missHTML = '';
+const size = b => b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
+function renderMissed(list) {
+  const groups = {};
+  list.forEach(i => { (groups[i.cur] = groups[i.cur] || []).push(i); });
+  const html = Object.values(groups).map(g => {
+    const secs = g.reduce((n, i) => n + Math.max(i.end - i.start, 0), 0), bytes = g.reduce((n, i) => n + i.bytes, 0);
+    const keys = g.map(i => i.key).join(',');
+    return `<div class="miss">
+      <b class="t">${esc(g[0].name)} 这一场之前还有 ${g.length} 个录好的文件没处理</b>（接收端没开的时候录的，共 ${dur(secs)}、${size(bytes)}）<br>
+      正在录的那段已经自动接着跟了。这几个补上要从头转写、选片：按录播时长花云端转写的钱、占一阵 CPU，所以等你确认。
+      不补就点「不用」，以后在审核页面「处理录播」里也能再补。
+      <ul>${g.map(i => `<li><span class="mt" title="${esc(i.src)}">${clock(i.start).slice(0, 5)}–${clock(i.end).slice(0, 5)} 录的 · ${dur(i.end - i.start)} · ${size(i.bytes)}${i.title ? ` · ${esc(i.title)}` : ''}</span>
+        <button class="sm" data-act="adopt" data-src="跟随直播" data-tkey="${esc(i.key)}" title="排进「正在做的事」：从头转写、选片，跟直播一样出候选（录完的文件读完就收尾）">${ico('play')}补上</button>
+        <button class="sm ghost" data-act="skip" data-src="跟随直播" data-tkey="${esc(i.key)}" title="这次不补，从提示里去掉（程序重启时这场还在播会再问一次）">不用</button></li>`).join('')}</ul>
+      ${g.length > 1 ? `<div class="ma"><button class="primary sm" data-miss-all="adopt" data-keys="${esc(keys)}">${ico('play')}全部补上</button>
+        <button class="ghost sm" data-miss-all="skip" data-keys="${esc(keys)}">都不用</button></div>` : ''}
+    </div>`;
+  }).join('');
+  if (html !== missHTML) { $('#missed').innerHTML = html; missHTML = html; }
+}
+async function missAll(b) {
+  const act = b.dataset.missAll, bad = [];
+  let ok = 0;
+  b.disabled = true;
+  for (const key of b.dataset.keys.split(',')) {
+    try {
+      const r = await fetch('/api/runtime/task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src: '跟随直播', key, action: act }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) ok++; else bad.push(d.detail || `HTTP ${r.status}`);
+    } catch (e) { bad.push(e.message); }
+  }
+  toast(`${act === 'adopt' ? `补上了 ${ok} 个，排在「正在做的事」里` : `${ok} 个都不补了`}${bad.length ? `；没成：${bad.join('；')}` : ''}`);
+  missHTML = ''; taskHTML = '';
+  pullRuntime();
+}
+
+function renderServices(list) {
+  const html = list.map(s => {
+    const sub = s.id === 'hook' && s.recorder_dir ? `录播姬目录 ${s.recorder_dir}` : '';
+    return `<article class="card svc" aria-label="${esc(s.name)}">
+      <div class="svc-h"><h3 title="${esc(s.name)}">${esc(s.name)}</h3><span class="chip ${CHIP[s.state] ?? ''}"><span class="dot ${CHIP[s.state] ?? ''}"></span>${esc(s.label)}</span></div>
+      ${s.addr ? `<div class="svc-addr mono">${esc(s.addr)}</div>` : ''}
+      <div class="svc-note">${esc(s.note || '')}</div>
+      ${sub ? `<div class="svc-sub" title="${esc(sub)}">${esc(sub)}</div>` : ''}
+      <div class="svc-act">${actions(s)}</div>
+    </article>`;
+  }).join('');
+  if (html !== svcHTML) { $('#svcs').innerHTML = html; svcHTML = html; }
+}
+
+// 任务上的按钮（/api/runtime 的 actions 说现在能点哪几个）：[文字, 图标, 说明]
+const ACTS = {
+  first: ['先做这个', 'top', '挪到队伍最前面：正在做的做完（跟直播是有空位）就先做它'],
+  cancel: ['取消', 'x', '从队伍里拿掉，这次不做了（还没开始，不会留下半截）'],
+  pause: ['暂停', 'pause', '先停下来，把位子让给排着的；转写到哪、问过哪些窗口都记着，点「继续」从断点接着跟。程序重启时会自动接着跟'],
+  resume: ['继续', 'play', '重新排上，有空位就从断点接着跟'],
+};
+const ARMED_LABEL = { cancel: '确定取消？' };  // 要点两次
+let armed = ''; // 「取消」点一次先变成「确定取消？」，几秒内再点一次才真取消
+let armT = 0;
+
+function actBtns(t) {
+  const out = (t.actions || []).map(a => {
+    const [label, icon, tip] = ACTS[a] || [a, '', ''];
+    const id = `${t.src}|${t.key}|${a}`, hot = armed === id;
+    return `<button class="sm${a === 'cancel' ? ' ghost' : ''}${hot ? ' armed' : ''}" data-act="${a}" data-src="${esc(t.src)}" data-tkey="${esc(t.key)}" title="${esc(tip)}">${ico(icon)}${hot ? ARMED_LABEL[a] : label}</button>`;
+  });
+  if (t.state === 'running' && t.type !== 'follow') out.push('<span class="hint" title="出片、处理录播开始了就不打断：做到一半停下会留下半截">做完才停</span>');
+  return out.join('');
+}
+
+function oneTask(t) {
+  let bar = '', w = 0;
+  if (t.state === 'running') {
+    if (t.progress != null) { bar = 'part'; w = Math.max(0, Math.min(100, t.progress * 100)); } else bar = 'run';
+  } else if (t.state === 'done') bar = 'done';
+  else if (t.state === 'error' || t.state === 'stopped') bar = 'error';
+  else if (t.state === 'paused') bar = 'pause';
+  let since = null, pre = '';
+  if (t.state === 'running') { since = t.started; pre = t.type === 'follow' ? '已跟 ' : '已用 '; }
+  else if (t.state === 'queued' || t.state === 'waiting') { since = t.created; pre = t.state === 'waiting' ? '等了 ' : '排队 '; }
+  else if (t.state === 'paused' && t.paused) { since = t.paused; pre = '暂停了 '; }
+  const when = since ? `<span class="tc dim" data-since="${since}" data-pre="${pre}"></span>`
+    : (t.ended ? `<span class="dim">${clock(t.ended)} 结束</span>` : '');
+  const aria = bar === 'part' ? ` aria-valuenow="${Math.round(w)}" aria-valuemin="0" aria-valuemax="100"` : '';
+  return `<div class="task${t.active ? '' : ' ended'}">
+    <div class="task-h"><span class="chip ${KIND[t.kind] || 'line'}">${esc(t.kind)}</span><b class="task-t" title="${esc(t.title)}（${esc(t.key)}）">${esc(t.title)}</b>${when}</div>
+    ${t.detail ? `<div class="task-d${t.stalled ? ' stall' : ''}" title="${esc(t.detail)}">${esc(t.detail)}</div>` : ''}
+    <div class="bar ${bar}${t.stalled ? ' stall' : ''}" role="progressbar" aria-label="${esc(t.kind)}：${esc(t.state_label)}"${aria}><i${bar === 'part' ? ` style="width:${w.toFixed(1)}%"` : ''}></i></div>
+    <div class="task-a"><span class="st ${esc(t.state)}">${['running', 'waiting'].includes(t.state) ? '<span class="spin" aria-hidden="true"></span>' : ''}${esc(t.state_label)}</span>${actBtns(t)}<span class="sp"></span>
+      <button class="link sm" data-key="${esc(t.key)}" data-name="${esc(t.title)}">只看它的日志</button></div>
+  </div>`;
+}
+
+function renderTasks(d) {
+  let html = d.tasks.map(oneTask).join('');
+  if (!html) html = '<div class="none">现在没有在做的事。<br>开播后录播姬通知过来，这里会出现「跟随直播」；<br>在审核页面点出片、处理录播，也会排在这里。</div>';
+  if (html !== taskHTML) { $('#tasks').innerHTML = html; taskHTML = html; }
+  const n = st => d.tasks.filter(t => st.includes(t.state)).length;
+  const parts = [[n(['running', 'waiting']), '在跑'], [n(['queued']), '排队'], [n(['paused']), '暂停']].filter(x => x[0]).map(x => `${x[0]} 个${x[1]}`);
+  $('#taskN').textContent = parts.length ? `· ${parts.join('，')}` : '';
+  tick();
+}
+
+function tick() {
+  const now = Date.now() / 1000 + offset;
+  document.querySelectorAll('[data-since]').forEach(el => { el.textContent = el.dataset.pre + dur(now - Number(el.dataset.since)); });
+}
+
+async function taskAct(b) {
+  const { act, src, tkey } = b.dataset, id = `${src}|${tkey}|${act}`;
+  if (ARMED_LABEL[act] && armed !== id) { // 取消要点两次
+    armed = id; taskHTML = ''; pullRuntime();
+    clearTimeout(armT);
+    armT = setTimeout(() => { armed = ''; taskHTML = ''; pullRuntime(); }, 4000);
+    return;
+  }
+  armed = ''; clearTimeout(armT);
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/runtime/task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, key: tkey, action: act }) });
+    const d = await r.json().catch(() => ({}));
+    toast(r.ok ? d.message : (d.detail || `出错了（HTTP ${r.status}）`));
+  } catch (e) { toast(`出错了：${e.message}`); }
+  taskHTML = '';
+  pullRuntime();
+}
+
+// ---------- 体检：可能出了什么问题（/api/health，health.py）----------
+const LV = { bad: '要处理', warn: '注意', info: '提示' };
+let healthHTML = '';
+function healthItem(i) {
+  const acts = [];
+  const a = i.action || {};
+  if (a.kind === 'resume') acts.push(`<button class="sm primary" data-hact="continue" data-rid="${esc(i.rid)}">${esc(a.label || '接着跟')}</button>`);
+  if (a.kind === 'open' && i.rid) {
+    const q = new URLSearchParams({ rec: i.rid, ...(a.cid ? { cand: a.cid } : {}), ...(a.t != null && !a.cid ? { t: a.t } : {}) });  // t：打开盖住这个时间的那条、播放器跳过去
+    acts.push(`<a class="sm btnlink" href="/?${q}" title="打开审核页面里这个录播">${esc(a.label || '去看看')}</a>`);
+  } else if (i.rid && a.kind !== 'resume') {
+    acts.push(`<a class="sm ghost btnlink" href="/?${new URLSearchParams({ rec: i.rid })}" title="打开审核页面里这个录播">打开这场</a>`);
+  }
+  if (i.faq) acts.push(`<a class="sm ghost btnlink" href="/faq#${esc(i.faq)}" title="常见问题里这一条：为什么会这样、怎么修">怎么修</a>`);
+  return `<div class="hi ${i.level}" data-code="${esc(i.code)}"><div class="hb"><div class="ht"><span class="lv">${LV[i.level] || ''}</span>${esc(i.title)}</div>
+    ${i.detail ? `<div class="hd">${esc(i.detail)}</div>` : ''}${i.fix ? `<div class="hf">怎么办：${esc(i.fix)}</div>` : ''}</div>
+    <div class="ha">${acts.join('')}</div></div>`;
+}
+async function pullHealth() {
+  const body = $('#healthBody'), n = $('#healthN');
+  if (!body) return;
+  let d;
+  try { d = await getJSON(`/api/health?days=${$('#healthDays').value}`); }
+  catch (e) { body.textContent = `体检没做成：${e.message}`; return; }
+  const recs = d.recs || [], m = d.machine || [];
+  n.textContent = d.n_bad || d.n_warn ? `${d.n_bad ? `${d.n_bad} 个要处理` : ''}${d.n_bad && d.n_warn ? '、' : ''}${d.n_warn ? `${d.n_warn} 个注意` : ''}` : '';
+  let html = '';
+  if (m.length) html += '<div class="hgrp" data-rid="machine"><div class="hrec">这台电脑</div>' + m.map(healthItem).join('') + '</div>';
+  for (const r of recs) {
+    html += `<div class="hgrp" data-rid="${esc(r.rid)}"><div class="hrec">${esc(r.name || '')} ${esc(r.title || '')}${r.parts > 1 ? ` <span class="chip">P${r.part}（这场第 ${r.part} 个文件，时间按整场算）</span>` : ''}
+      <span class="dim">${esc(r.file)}</span></div>` + r.items.map(healthItem).join('') + '</div>';
+  }
+  if (!html) html = `<div class="dim">最近 ${d.days} 天的录播没查出要管的问题。</div>`;
+  if (html !== healthHTML) { body.innerHTML = html; healthHTML = html; }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-hact]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/runtime/task', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ src: '跟随直播', key: b.dataset.rid, action: b.dataset.hact }) });
+    const d = await r.json().catch(() => ({}));
+    toast(r.ok ? d.message : (d.detail || `出错了（HTTP ${r.status}）`));
+  } catch (err) { toast(`出错了：${err.message}`); }
+  b.disabled = false; healthHTML = ''; pullHealth(); pullRuntime();
+});
+
+async function pullRuntime() {
+  if (stopped) return;
+  try {
+    const d = await getJSON('/api/runtime');
+    fails = 0;
+    offset = d.now - Date.now() / 1000;
+    banner('');
+    renderOutages(d.outages || []);
+    renderMissed(d.missed || []);
+    renderServices(d.services);
+    renderTasks(d);
+    RT = d;
+    renderExit(d);
+    L.today = d.logs.file;
+    if (!L.run) footUI();
+    const b = document.getElementById('railBadge'); // 左侧导航「运行状态」上的数字，跟着这里更新
+    if (b) { b.hidden = !d.active; b.textContent = d.active; }
+  } catch (e) {
+    const ex = RT && RT.exiting && RT.exiting.mode;
+    if (ex && !stopped) { markStopped('要等的都做完了，程序已经退出'); return; }  // 等着做完再退的：连不上就是退了
+    if (++fails >= 2 && !stopped) banner('连不上切片工具：程序可能已经退出了（命令行窗口被关掉）。要再用就重新双击 start_live.cmd。');
+  }
+}
+
+// ---------- 退出程序 ----------
+// 点「退出程序」先列出还在做的，能一个个取消 / 暂停，或者「做完正在做的再退出」（不接新任务、排着的取消）、
+// 「排着的也做完再退出」、「马上退出」。等着退出的时候页面顶上一条，能「不退了」。
+let RT = null; // 最近一次 /api/runtime
+let quitArmed = '', quitArmT = 0, quitPoll = 0;
+
+function quitGroups(d) {
+  const ts = ((d && d.tasks) || []).filter(t => t.active);
+  const isPv = t => t.src === '预览';
+  return {
+    run: ts.filter(t => t.type !== 'follow' && t.state === 'running' && !isPv(t)),
+    pv: ts.filter(t => isPv(t) && t.state === 'running'),
+    queued: ts.filter(t => t.type !== 'follow' && t.state === 'queued'),
+    fol: ts.filter(t => t.type === 'follow'),
+  };
+}
+const qName = t => `<span class="chip ${KIND[t.kind] || 'line'}">${esc(t.kind)}</span><span class="qt" title="${esc(t.title)}（${esc(t.key)}）">${esc(t.title)}${t.detail ? ` <span class="qd">${esc(t.detail)}</span>` : ''}</span>`;
+function quitBtn(mode, label, cls, tip) {
+  const hot = quitArmed === mode;
+  return `<button class="${cls}${hot ? ' armed' : ''}" data-quit="${mode}" data-plain="${label === '退出程序' ? 1 : ''}" title="${esc(tip)}">${hot ? '确定？再点一次' : label}</button>`;
+}
+
+function renderQuit(d) {
+  if (!d || !$('#quitDlg').classList.contains('show')) return;
+  const g = quitGroups(d), ex = d.exiting || {};
+  const waiting = ['current', 'all'].includes(ex.mode);
+  const sec = (title, note, rows) => rows.length ? `<div class="qsec"><h4>${title}（${rows.length}）</h4><p class="qnote">${note}</p>${rows.join('')}</div>` : '';
+  const row = (t, btn) => `<div class="qrow">${qName(t)}${btn || ''}</div>`;
+  let html = '';
+  if (waiting) html += `<p class="qnote"><b>正在退出：${esc(ex.label)}。</b>这期间不接新任务，做完自动关掉程序（命令行窗口会自己关）。</p>`;
+  html += sec('正在做', '做到一半停下会留半截：出片的视频不完整。建议等它做完',
+    g.run.map(t => row(t, (t.actions || []).includes('cancel') ? actBtns({ ...t, actions: ['cancel'] }) : '<span class="hint">做完才停</span>')));
+  html += sec('排着的', waiting && ex.mode === 'all' ? '会一个个做完再退' : '退出后不记着，下次要重新点；「等做完再退出」会把它们取消',
+    g.queued.map(t => row(t, (t.actions || []).includes('cancel') ? actBtns({ ...t, actions: ['cancel'] }) : '')));
+  html += sec('补预览', '不用等：手上这一条做完就停，剩下的下次打开这场再补', g.pv.map(t => row(t)));
+  html += sec('跟随直播', '不用等：退出时停下，转写到哪都记着，下次启动从断点接着跟；录播姬照常录，不丢',
+    g.fol.map(t => row(t, (t.actions || []).includes('pause') ? actBtns({ ...t, actions: ['pause'] }) : `<span class="hint">${esc(t.state_label)}</span>`)));
+  if (ex.cancelled && ex.cancelled.length) html += `<p class="qnote">退出前取消了：${ex.cancelled.map(esc).join('、')}</p>`;
+  if (!g.run.length && !g.queued.length && !g.pv.length && !g.fol.length) html += '<p class="qnote">现在没有在做的事，可以放心退出。</p>';
+  if (d.can_quit === false) html += '<p class="qnote">这个页面不是用 start_live.cmd 或 asoul-cut 命令启动的，没法从网页退出：关掉它的命令行窗口。</p>';
+  $('#quitBody').innerHTML = html;
+  $('#quitTtl').textContent = html.includes('qsec') ? '退出程序：还有这些在做' : '退出程序';
+
+  const acts = [];
+  const cut = g.run.map(t => t.title).join('、');
+  if (waiting) {
+    acts.push(`<span class="k">还在等 ${ex.waiting.length} 个：${ex.waiting.map(x => esc(x.title)).join('、') || '马上好'}</span><span class="sp"></span>`);
+    acts.push(quitBtn('cancel', '不退了', 'ghost', '接着用，接新任务（退出前取消的排队任务不会放回去）'));
+    acts.push(quitBtn('now', '不等了，马上退出', 'bad', cut ? `这几个会停在半截：${cut}` : '马上退出'));
+  } else if (ex.mode === 'done') {
+    acts.push('<span class="k">正在退出……</span>');
+  } else if (d.can_quit !== false) {
+    const nq = g.queued.filter(t => t.src !== '预览').length;
+    if (g.run.length) acts.push(quitBtn('current', `等 ${g.run.length} 个做完再退出`, 'primary',
+      `不接新任务${nq ? `，排着的 ${nq} 个取消` : ''}；${cut} 做完就自动关掉程序`));
+    if (nq) acts.push(quitBtn('all', `排着的 ${nq} 个也做完再退出`, g.run.length ? '' : 'primary', '不接新任务，正在做的和排着的都做完再关掉程序（可能要一会儿）'));
+    acts.push('<span class="sp"></span>');
+    const busy = g.run.length || nq;
+    acts.push(quitBtn('now', busy ? '马上退出' : '退出程序', 'bad',
+      busy ? `${cut ? `这几个会停在半截：${cut}；` : ''}排着的不做了` : '停掉审核页面和录播姬接收端，命令行窗口会自己关掉'));
+  }
+  $('#quitActs').innerHTML = acts.join('');
+}
+
+function renderExit(d) {
+  const ex = d.exiting || {}, bar = $('#exitBar'), q = $('#quitBtn');
+  const waiting = ['current', 'all'].includes(ex.mode);
+  bar.hidden = !waiting;
+  if (waiting) {
+    bar.innerHTML = `<span data-ico="power"></span><span class="eb"><b>正在退出（${esc(ex.label)}）</b>：还在等 ${ex.waiting.length} 个做完——${ex.waiting.map(x => esc(x.title)).join('、') || '马上好'}。这期间不接新任务，做完自动关掉。</span>
+      <button class="sm ghost" data-open-quit>看详情</button>${quitBtn('cancel', '不退了', 'sm ghost', '接着用')}${quitBtn('now', '不等了，马上退出', 'sm bad', '正在做的会停在半截')}`;
+    icons(bar);
+  }
+  q.querySelector('.lbl').textContent = waiting ? `正在退出（等 ${ex.waiting.length} 个）` : ex.mode === 'done' ? '正在退出……' : '退出程序';
+  renderQuit(d);
+}
+
+function openQuit() {
+  if (stopped) return;
+  $('#quitDlg').classList.add('show');
+  if (location.hash !== '#quit') history.replaceState(null, '', '#quit');
+  renderQuit(RT);
+  pullRuntime();
+  clearInterval(quitPoll);
+  quitPoll = setInterval(pullRuntime, 2000); // 开着弹窗时看得勤一点
+}
+function closeQuit() {
+  $('#quitDlg').classList.remove('show');
+  if (location.hash === '#quit') history.replaceState(null, '', location.pathname + location.search);
+  clearInterval(quitPoll);
+}
+
+function markStopped(msg) {
+  stopped = true;
+  clearInterval(quitPoll);
+  $('#quitDlg').classList.remove('show');
+  $('#exitBar').hidden = true;
+  banner(`${msg}。这个页面不会再更新了；要再用就重新双击 start_live.cmd。`, 'info');
+  document.querySelectorAll('main button, main input').forEach(el => { el.disabled = true; });
+  document.querySelector('main').classList.add('quitted');
+  $('#quitBtn').querySelector('.lbl').textContent = '已退出';
+}
+
+async function quitAct(b) {
+  const mode = b.dataset.quit;
+  // 退出都要点两次确认；没在做事时弹窗里的「退出程序」点一次就行（打开弹窗本身就算确认过了）
+  if (mode !== 'cancel' && !b.dataset.plain && quitArmed !== mode) {
+    quitArmed = mode;
+    if (RT) renderExit(RT);
+    clearTimeout(quitArmT);
+    quitArmT = setTimeout(() => { quitArmed = ''; if (RT) renderExit(RT); }, 4000);
+    return;
+  }
+  quitArmed = ''; clearTimeout(quitArmT);
+  b.disabled = true;
+  try {
+    if (mode === 'cancel') {
+      toast((await postJSON('/api/runtime/quit/cancel')).message);
+    } else {
+      const d = await postJSON('/api/runtime/quit', { mode });
+      if (mode === 'now' || !d.waiting.length) { markStopped(d.message); return; }
+      toast(d.message);
+    }
+  } catch (e) { toast(e.message); }
+  b.disabled = false;
+  pullRuntime();
+}
+
+// ---------- 日志 ----------
+
+const L = { src: '', key: '', levels: { info: true, warn: true, err: true }, q: '', follow: true, items: [], last: 0, gen: 0, busy: -1,
+  run: '', total: 0, file: '', today: '' }; // run：空 = 这次启动（内存里的，实时）；启动编号 / YYYY-MM-DD = 之前的
+
+function shortKey(k) { const m = /(?:^|\/)(c\d+)(?:\/|$)/.exec(k || ''); return m ? m[1] : ''; }
+function visible(e) {
+  if (!L.levels[e.level]) return false;
+  if (L.key && e.key !== L.key) return false;
+  if (L.src && e.src !== L.src) return false;
+  return !L.q || e.msg.toLowerCase().includes(L.q) || e.src.toLowerCase().includes(L.q) || (e.key || '').toLowerCase().includes(L.q);
+}
+function hl(msg) {
+  if (!L.q) return esc(msg);
+  const low = msg.toLowerCase();
+  let out = '', i = 0, j;
+  while ((j = low.indexOf(L.q, i)) >= 0) {
+    out += esc(msg.slice(i, j)) + '<mark>' + esc(msg.slice(j, j + L.q.length)) + '</mark>';
+    i = j + L.q.length;
+  }
+  return out + esc(msg.slice(i));
+}
+function rowHTML(e) {
+  const lv = e.level === 'err' ? ' err' : e.level === 'warn' ? ' warn' : '';
+  const word = e.level === 'err' ? '<span class="sr-only">错误：</span>' : e.level === 'warn' ? '<span class="sr-only">警告：</span>' : '';
+  const k = shortKey(e.key);
+  const kb = k ? `<button class="k" data-rowkey="${esc(e.key)}" data-name="${esc(k + ' ' + e.src)}" title="只看这个任务的日志（${esc(e.key)}）">${esc(k)}</button>` : '';
+  return `<div class="row${lv}" data-id="${e.id}" title="${esc(fullTime(e.t) + (e.key ? ' · ' + e.key : ''))}"><span class="t">${clock(e.t)}</span>`
+    + `<span class="tag ${SRC_CLS[e.src] || 's-sys'}">${esc(e.src)}</span><span class="m">${word}${kb}${hl(e.msg)}</span></div>`;
+}
+function emptyHTML() {
+  const filtered = L.q || L.key || L.src || !L.levels.info || !L.levels.warn || !L.levels.err;
+  return `<div class="none">${L.items.length || filtered ? '没有符合筛选条件的日志。' : L.run ? '这份日志是空的。' : '还没有日志。'}</div>`;
+}
+function info() {
+  const n = $('#logbody').querySelectorAll('.row').length;
+  let t = n === L.items.length ? `${n} 条` : `显示 ${n} 条（共 ${L.items.length} 条）`;
+  if (L.run && L.total > L.items.length) t += `；符合条件的一共 ${L.total} 条，只拿了最后 ${L.items.length} 条，更早的按来源、搜索缩小范围再看`;
+  $('#logInfo').textContent = t;
+}
+function footUI() {
+  $('#followBtn').hidden = !!L.run;
+  $('#histChip').hidden = !L.run;
+  $('#logFile').textContent = L.run ? (L.file ? `这份日志在 ${L.file}` : '') : (L.today ? `今天的日志也写在 ${L.today}` : '');
+}
+function toBottom() { const box = $('#logbody'); box.scrollTop = box.scrollHeight; }
+function renderLogs() {
+  const rows = L.items.filter(visible).map(rowHTML).join('');
+  $('#logbody').innerHTML = rows || emptyHTML();
+  info();
+  if (L.follow) toBottom();
+}
+function addItems(items) {
+  L.items.push(...items);
+  if (L.items.length > CAP) L.items.splice(0, L.items.length - CAP);
+  const box = $('#logbody');
+  if (box.querySelector('.none')) { renderLogs(); return; }
+  const min = L.items[0].id; // 挤出页面缓存的旧行也从界面上拿掉
+  while (box.firstElementChild && Number(box.firstElementChild.dataset.id) < min) box.firstElementChild.remove();
+  const html = items.filter(visible).map(rowHTML).join('');
+  if (html) box.insertAdjacentHTML('beforeend', html);
+  info();
+  if (L.follow) toBottom();
+}
+async function pullLogs() {
+  if (stopped || L.run || L.busy === L.gen) return;
+  const gen = L.busy = L.gen;
+  try {
+    const p = new URLSearchParams({ after: L.last, limit: L.last ? 1000 : 1500 });
+    if (L.src) p.set('src', L.src);
+    if (L.key) p.set('key', L.key);
+    const d = await getJSON('/api/logs?' + p);
+    if (gen !== L.gen) return; // 中途换了筛选
+    const first = !L.last;
+    L.last = d.last;
+    if (d.items.length) addItems(d.items);
+    else if (first) renderLogs();
+  } catch (e) { /* 连不上：pullRuntime 会提示 */ } finally {
+    if (L.busy === gen) L.busy = -1;
+  }
+}
+function resetLogs() {
+  L.gen++;
+  L.items = [];
+  L.last = 0;
+  L.total = 0;
+  L.follow = true;
+  followUI();
+  $('#logbody').innerHTML = '';
+  if (L.run) loadHistory(); else pullLogs();
+}
+async function loadHistory() {
+  const gen = L.gen;
+  $('#logbody').innerHTML = '<div class="none">读取中……</div>';
+  $('#logInfo').textContent = '';
+  try {
+    const p = new URLSearchParams({ run: L.run });
+    if (L.src) p.set('src', L.src);
+    if (L.key) p.set('key', L.key);
+    if (L.q) p.set('q', L.q);
+    const d = await getJSON('/api/logs/history?' + p);
+    if (gen !== L.gen) return; // 中途又换了
+    L.items = d.items;
+    L.total = d.total;
+    L.file = d.file;
+    renderLogs();
+  } catch (e) {
+    if (gen !== L.gen) return;
+    L.file = '';
+    $('#logbody').innerHTML = `<div class="none">读不出这份日志（${esc(e.message)}），可能被删了；点下拉框换一份。</div>`;
+  }
+  footUI();
+}
+
+// 日志上面的下拉框：这次启动（实时）/ 之前的启动 / 某一天的整个日志文件
+const hm = t => clock(t).slice(0, 5);
+const md = t => fullTime(t).slice(5, 10);
+function runLabel(r) {
+  const span = md(r.start) === md(r.end) ? `${md(r.start)} ${hm(r.start)} – ${hm(r.end)}` : `${md(r.start)} ${hm(r.start)} – ${md(r.end)} ${hm(r.end)}`;
+  const cmd = (r.cmd || '').replace(/^asoul-cut\s*/, '');
+  return `${span} · ${Number(r.count).toLocaleString('zh-CN')} 条${cmd && cmd !== 'start' ? ' · ' + cmd : ''}`;
+}
+async function loadRuns() {
+  const sel = $('#runSel');
+  if (document.activeElement === sel) return; // 正在选，别把列表换掉
+  try {
+    const d = await getJSON('/api/logs/runs');
+    const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const runs = d.runs.map(r => `<option value="${esc(r.id)}" title="${esc(r.cmd)}">${esc(runLabel(r))}</option>`).join('');
+    const days = d.days.map(x => `<option value="${esc(x.id)}">${esc(x.id.slice(5))} 一整天（${kb(x.size)}）</option>`).join('');
+    sel.innerHTML = '<option value="">这次启动（实时）</option>'
+      + (runs ? `<optgroup label="之前的启动">${runs}</optgroup>` : '')
+      + (days ? `<optgroup label="某一天的整个日志文件（那天的几次启动都在里面）">${days}</optgroup>` : '');
+    if (L.run && ![...sel.options].some(o => o.value === L.run)) // 正在看的那份不在列表里了（被删了）：留着它，读的时候会提示
+      sel.insertAdjacentHTML('beforeend', `<option value="${esc(L.run)}">${esc(L.run)}</option>`);
+    sel.value = L.run;
+  } catch (e) { /* 连不上：pullRuntime 会提示 */ }
+}
+function segUI() {
+  $('#srcSeg').querySelectorAll('button').forEach(b => {
+    const on = b.dataset.src === L.src && !L.key;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  $('#keyChip').hidden = !L.key;
+}
+function followUI() {
+  $('#followBtn').setAttribute('aria-pressed', L.follow);
+}
+function setKey(key, name, keepRun) {
+  if (!keepRun && L.run) { L.run = ''; $('#runSel').value = ''; footUI(); } // 「正在做的事」里点的：看的是现在的
+  L.key = key; L.src = '';
+  $('#keyName').textContent = name || key;
+  $('#keyName').title = key;
+  segUI();
+  resetLogs();
+}
+
+
+// ---------- 费用、这台电脑（每 30 秒拉 /api/usage） ----------
+
+const U = { by: 'model', d: null };
+const yuan = x => { x = Number(x) || 0; if (!x) return '¥0'; if (x < 0.001) return '<¥0.001'; return '¥' + (x < 1 ? x.toFixed(3) : x < 100 ? x.toFixed(2) : x.toFixed(0)); };
+const num = n => { n = Number(n) || 0; return n >= 1e8 ? `${(n / 1e8).toFixed(1)} 亿` : n >= 1e4 ? `${(n / 1e4).toFixed(n >= 1e5 ? 0 : 1)} 万` : n.toLocaleString('zh-CN'); };
+const hours = s => { s = Number(s) || 0; return s >= 3600 ? `${(s / 3600).toFixed(1)} 小时` : s >= 60 ? `${Math.round(s / 60)} 分钟` : `${Math.round(s)} 秒`; };
+const amount = r => [r.input_tokens || r.output_tokens ? `${num(r.input_tokens)} / ${num(r.output_tokens)} token` : '', r.audio_sec ? `音频 ${hours(r.audio_sec)}` : ''].filter(Boolean).join(' · ') || '—';
+const costCell = r => (r.unpriced && !r.cost ? '<span class="dim">价格未知</span>' : yuan(r.cost)) + (r.unpriced && r.cost ? `<div class="sub">另有 ${r.unpriced} 次价格未知</div>` : '');
+const dayLabel = d => d.slice(5);
+const pct = v => (v == null ? '—' : `${Math.round(v)}%`);
+
+function kpi(k, v, s) {
+  return `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s" title="${esc(s)}">${esc(s)}</div></div>`;
+}
+
+function usageTable(u) {
+  const P = u.providers || {}, ST = u.stages || {};
+  let head, rows;
+  if (U.by === 'rec') {
+    head = '<th>录播</th><th class="n">调用</th><th class="n">费用</th><th class="n">最近</th>';
+    rows = u.by_rec.map(r => `<tr><td><b>${esc(r.label || r.rec)}</b><div class="sub">${esc(r.rec)}${r.cands ? ` · ${r.cands} 条候选` : ''}</div></td>
+      <td class="n">${r.calls}</td><td class="n">${costCell(r)}</td><td class="n dim">${r.last_t ? clock(r.last_t).slice(0, 5) + '<div class="sub">' + fullTime(r.last_t).slice(5, 10) + '</div>' : ''}</td></tr>`);
+  } else if (U.by === 'stage') {
+    head = '<th>环节</th><th class="n">调用</th><th class="n">用量（输入 / 输出）</th><th class="n">费用</th>';
+    rows = u.by_stage.map(r => `<tr><td><b>${esc(ST[r.stage] || r.stage)}</b></td><td class="n">${r.calls}</td><td class="n">${amount(r)}</td><td class="n">${costCell(r)}</td></tr>`);
+  } else {
+    head = '<th>模型</th><th class="n">调用</th><th class="n">用量（输入 / 输出）</th><th class="n">费用</th>';
+    rows = u.by_model.map(r => `<tr><td><b>${esc(r.model)}</b>${r.local ? '<span class="chip line">本地</span>' : ''}<div class="sub">${esc(P[r.provider] || r.provider)}</div></td>
+      <td class="n">${r.calls}</td><td class="n">${amount(r)}</td><td class="n">${r.local ? '<span class="dim">不花钱</span>' : costCell(r)}</td></tr>`);
+  }
+  if (!rows.length) return `<div class="none" style="padding:14px 8px">${U.by === 'rec' ? '本月还没有记在哪场录播名下的调用。' : '本月还没有调用模型。'}<br>处理录播、起标题、出片时调的模型都会记在这里。</div>`;
+  return `<div class="uwrap"><table class="utab"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+function dayBars(u) {
+  const days = u.by_day || [];
+  const max = Math.max(0, ...days.map(x => x.cost));
+  const bars = days.map((x, i) => {
+    const h = max ? Math.max(x.cost ? 3 : 0, x.cost / max * 100) : 0;
+    const label = `${dayLabel(x.day)}：${yuan(x.cost)}，${x.calls} 次调用`;
+    return `<div class="dbar${i === days.length - 1 ? ' today' : ''}" tabindex="0" role="img" aria-label="${esc(label)}" data-tip="${esc(label)}"><i style="height:${h.toFixed(1)}%"></i></div>`;
+  }).join('');
+  const sr = `<table class="sr-only"><caption>最近 ${days.length} 天每天的估算费用</caption><tr><th>日期</th><th>费用</th><th>调用</th></tr>${days.map(x => `<tr><td>${x.day}</td><td>${yuan(x.cost)}</td><td>${x.calls}</td></tr>`).join('')}</table>`;
+  const peak = days.reduce((a, b) => (b.cost > (a ? a.cost : -1) ? b : a), null);
+  return `<div class="days"><div class="days-h">最近 ${days.length} 天每天的费用${peak && peak.cost ? ` · 最多的一天 <b>${dayLabel(peak.day)} ${yuan(peak.cost)}</b>` : ''}</div>
+    <div class="dbars">${bars}</div>
+    <div class="daxis"><span>${days.length ? dayLabel(days[0].day) : ''}</span><span>${days.length > 2 ? dayLabel(days[Math.floor(days.length / 2)].day) : ''}</span><span>今天</span></div>
+    <div class="tip" id="dtip" hidden></div>${sr}</div>`;
+}
+
+function renderUsage(d) {
+  const u = d.usage;
+  const link = $('#costLink');
+  if (u.error) {
+    $('#ubody').innerHTML = `<div class="banner">${esc(u.error)}</div>`;
+    link.hidden = true;
+    return;
+  }
+  const t = u.today, m = u.month_total;
+  link.hidden = false;
+  link.innerHTML = `${ico('yuan')}今天 ${yuan(t.cost)} · 本月 ${yuan(m.cost)}`;
+  const cards = [kpi('今天', yuan(t.cost), t.calls ? `${t.calls} 次调用${t.unpriced ? `，${t.unpriced} 次价格未知` : ''}` : '今天还没调用模型'),
+    kpi(`本月（${u.month.slice(5).replace(/^0/, '')} 月）`, yuan(m.cost), m.calls ? `${m.calls} 次调用` : '本月还没调用模型'),
+    kpi('本月大模型', m.input_tokens || m.output_tokens ? `${num(m.input_tokens + m.output_tokens)} token` : '—',
+      `输入 ${num(m.input_tokens)} · 输出 ${num(m.output_tokens)}`),
+    kpi('本月转写', m.audio_sec ? hours(m.audio_sec) : '—', '送去识别的音频（含字幕草稿、补漏段）')];
+  if (m.unpriced) cards.push(kpi('价格未知', `${m.unpriced} 次`, '这些模型查不到价，没算进费用'));
+  const since = u.first_t ? `从 ${fullTime(u.first_t).slice(0, 10)} 开始记。` : '';
+  const prices = u.prices.map(p => `<tr><td><b>${esc(p.model)}</b>${p.custom ? '<span class="chip accent">自定</span>' : ''}<div class="sub">${esc(p.provider_name)}${p.region ? ' · ' + esc(p.region) : ''}</div></td><td>${esc(p.text)}</td></tr>`).join('');
+  const src = u.sources.map(([n, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('、');
+  $('#ubody').innerHTML = `<div class="kpis">${cards.join('')}</div>
+    ${dayBars(u)}
+    <div><p class="sub-h">本月${{ model: '按模型', rec: '按录播', stage: '按环节' }[U.by]}</p>${usageTable(u)}</div>
+    <details class="prices"><summary>价格表（${esc(u.checked)} 查的官网）</summary>
+      <div class="uwrap"><table class="utab"><thead><tr><th>模型</th><th>标价</th></tr></thead><tbody>${prices}</tbody></table></div>
+      <p class="unote">来源：${src}。阿里百炼按地址认北京 / 新加坡价（config.toml 的 <code>[usage] region</code> 可以指定）；
+        deepseek 北京时间 22:00～次日 8:00 是闲时价。价格变了在 <code>[usage.prices]</code> 里改，不用等更新。</p></details>
+    <p class="unote">${esc(u.note)}本地模型只记用量、不算钱。${since}都只存在这台电脑上。</p>`;
+  bindTip();
+}
+
+function bindTip() {
+  const box = $('#ubody .days'), tip = $('#dtip');
+  if (!box || !tip) return;
+  const show = el => {
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    tip.textContent = el.dataset.tip;
+    tip.hidden = false;
+    const w = tip.offsetWidth / 2;
+    tip.style.left = `${Math.min(Math.max(r.left - b.left + r.width / 2, w), b.width - w)}px`;
+    tip.style.top = `${el.querySelector('i').getBoundingClientRect().top - b.top}px`;
+  };
+  box.querySelectorAll('.dbar').forEach(el => {
+    el.onmouseenter = el.onfocus = () => show(el);
+    el.onmouseleave = el.onblur = () => { tip.hidden = true; };
+  });
+}
+
+function meter(label, value, text) {
+  if (value == null) return '';
+  const v = Math.max(0, Math.min(100, value));
+  const lv = v >= 90 ? ' bad' : v >= 70 ? ' warn' : '';
+  return `<div><div class="meter-h"><span>${label}</span><b>${text}</b></div>
+    <div class="meter${lv}" role="meter" aria-label="${esc(label)}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${v.toFixed(1)}%"></i></div></div>`;
+}
+
+function aggRow(name, a) {
+  if (!a) return `<tr><td><b>${name}</b></td><td colspan="4" class="dim">最近 24 小时没有${name === '有任务时' ? '在跑任务的' : '空闲的'}时候</td></tr>`;
+  const av = x => (x ? `${Math.round(x.avg)}% / ${Math.round(x.max)}%` : '—');
+  return `<tr><td><b>${name}</b><div class="sub">${a.n} 次采样</div></td><td class="n">${av(a.sys_cpu)}</td>
+    <td class="n">${a.proc_mem_mb ? `${Math.round(a.proc_mem_mb.max)} MB` : '—'}</td><td class="n">${av(a.gpu_util)}</td>
+    <td class="n">${a.gpu_used_mb ? `${(a.gpu_used_mb.max / 1024).toFixed(1)} GB` : '—'}</td></tr>`;
+}
+
+const secText = s => { s = Number(s) || 0; if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} 秒`; if (s < 3600) return `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒`; return `${(s / 3600).toFixed(1)} 小时`; };
+const VER_NAME = { sub: '字幕版', nosub: '无字幕版', danmaku: '弹幕版' };
+
+// 最近做完的任务（处理录播 / 出片 / 跟直播）：耗时、处理了多长、资源占用
+function taskTable(tasks) {
+  if (!tasks || !tasks.length) return '<div class="none" style="padding:10px 0">还没有做完的任务。处理录播、出片、跟直播做完都会记一条耗时和资源占用。</div>';
+  const rows = tasks.map(t => {
+    const r = t.res || {};
+    const tag = t.version ? `<span class="chip line">${esc(VER_NAME[t.version] || t.version)}</span>` : '';
+    const bad = t.state !== 'done' ? `<span class="chip ${t.state === 'stopped' ? 'line' : 'bad'}" title="${esc(t.error || '')}">${t.state === 'stopped' ? '中途停了' : '出错'}</span>` : '';
+    const steps = (t.steps || []).filter(x => x[1] >= 0.1).map(([n, v]) => `${esc(n)} ${secText(v)}`).join(' · ');
+    return `<tr><td><b>${esc(t.kind_name)}</b>${tag}${bad}<div class="sub">${clock(t.t_end).slice(0, 5)} · ${esc(t.rec_label || t.rec || '')}${t.cand ? ' ' + esc(t.cand) : ''}</div>${steps ? `<div class="sub">${steps}</div>` : ''}</td>
+      <td class="n">${secText(t.elapsed)}${t.media_sec ? `<div class="sub">处理了 ${hours(t.media_sec)}</div>` : ''}</td>
+      <td class="n">CPU ${pct(r.sys_cpu)} · ${r.proc_mem_mb != null ? `${r.proc_mem_mb} MB` : '—'}${r.gpu_util != null ? `<div class="sub">显卡 ${pct(r.gpu_util)}</div>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="uwrap"><table class="utab"><thead><tr><th>任务</th><th class="n">耗时</th><th class="n">整机 CPU · 本程序内存峰值</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderSystem(s, tasks) {
+  const sp = s.system || {}, now = s.now || {};
+  $('#sysEvery').textContent = s.sample_sec ? `每 ${Math.round(s.sample_sec)} 秒采一次` : '';
+  const gpus = now.gpus || [];
+  const memTotal = sp.memory_gb ? sp.memory_gb * 1024 : 0;
+  const ms = [meter('整机 CPU', now.sys_cpu, pct(now.sys_cpu)),
+    meter('整机内存', now.sys_mem_pct, now.sys_mem_used_gb != null ? `${now.sys_mem_used_gb} / ${sp.memory_gb} GB` : pct(now.sys_mem_pct)),
+    meter('本程序 CPU', now.proc_cpu, pct(now.proc_cpu)),
+    meter('本程序内存', now.proc_mem_mb != null && memTotal ? now.proc_mem_mb / memTotal * 100 : null, `${now.proc_mem_mb ?? '—'} MB`)];
+  gpus.forEach((g, i) => {
+    const tag = gpus.length > 1 ? ` ${i + 1}` : '';
+    ms.push(meter(`显卡${tag}`, g.util, pct(g.util)));
+    if (g.memory_mb) ms.push(meter(`显存${tag}`, g.used_mb / g.memory_mb * 100, `${(g.used_mb / 1024).toFixed(1)} / ${(g.memory_mb / 1024).toFixed(0)} GB`));
+  });
+  $('#mbody').innerHTML = `<div class="spec">${esc(s.short || '')}</div>
+    <dl class="specs"><dt>系统</dt><dd>${esc(sp.os || '')}${sp.arch ? ' · ' + esc(sp.arch) : ''}</dd>
+      <dt>程序版本</dt><dd class="mono">${esc(sp.version || '')}</dd><dt>Python</dt><dd>${esc(sp.python || '')}</dd></dl>
+    <div><p class="sub-h">现在${s.sample_sec ? '' : '（刚开，还没开始定时采样，CPU 占用要等下一次）'}</p><div class="meters">${ms.join('')}</div></div>
+    <div><p class="sub-h">最近 24 小时（平均 / 峰值）</p><div class="uwrap"><table class="utab"><thead><tr><th></th><th class="n">整机 CPU</th><th class="n">本程序内存</th><th class="n">显卡</th><th class="n">显存</th></tr></thead>
+      <tbody>${aggRow('有任务时', s.busy)}${aggRow('没任务时', s.idle)}</tbody></table></div></div>
+    <div><p class="sub-h">最近做完的任务</p>${taskTable(tasks)}</div>
+    <p class="unote">「有任务」= 当时在跟直播、处理录播或出片。本程序 = 审核页面和接收端这个程序（任务那张表里跟直播的是它自己的子程序）；出片的 ffmpeg 不算在里面，看整机的数。
+      显卡只认 N 卡（用 nvidia-smi 查，不占显卡）。</p>`;
+}
+
+async function pullUsage() {
+  if (stopped) return;
+  try {
+    const d = await getJSON('/api/usage');
+    U.d = d;
+    renderUsage(d);
+    renderSystem(d.system, d.usage && d.usage.tasks);
+  } catch (e) { /* 连不上：pullRuntime 会提示 */ }
+}
+function usageSegUI() {
+  $('#uSeg').querySelectorAll('button').forEach(b => { const on = b.dataset.k === U.by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+
+// ---------- 页面初始化 ----------
+
+document.addEventListener('DOMContentLoaded', () => {
+  icons(document);
+  $('#srcSeg').innerHTML = SOURCES.map(([src, label]) => `<button data-src="${esc(src)}" aria-pressed="false">${esc(label || src)}</button>`).join('');
+  segUI();
+  $('#srcSeg').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    L.src = b.dataset.src; L.key = '';
+    segUI();
+    resetLogs();
+  };
+  $('#keyClear').onclick = () => { L.key = ''; segUI(); resetLogs(); };
+  document.querySelectorAll('[data-lv]').forEach(c => {
+    c.onchange = () => { L.levels[c.dataset.lv] = c.checked; renderLogs(); };
+  });
+  let qt = 0;
+  $('#q').oninput = e => {
+    clearTimeout(qt);
+    // 之前的日志：交给后端在整份里搜（拿回来的只有最后一万条）
+    qt = setTimeout(() => { L.q = e.target.value.trim().toLowerCase(); if (L.run) resetLogs(); else renderLogs(); }, L.run ? 350 : 150);
+  };
+  $('#runSel').onchange = e => {
+    L.run = e.target.value; // 来源、只看的任务、搜索都留着：同一个任务重启前的日志也能接着看
+    footUI();
+    resetLogs();
+  };
+  $('#logbody').addEventListener('scroll', () => {
+    const box = $('#logbody');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    if (atBottom !== L.follow) { L.follow = atBottom; followUI(); }
+  });
+  $('#followBtn').onclick = () => { L.follow = !L.follow; followUI(); if (L.follow) toBottom(); };
+  document.body.addEventListener('click', e => {
+    const c = e.target.closest('[data-copy]');
+    if (c) { copy(c.dataset.copy); return; }
+    const a = e.target.closest('[data-act]');
+    if (a) { taskAct(a); return; }
+    const m = e.target.closest('[data-miss-all]');
+    if (m) { missAll(m); return; }
+    const o = e.target.closest('[data-out]');
+    if (o) { outAct(o); return; }
+    const rk = e.target.closest('[data-rowkey]');
+    if (rk) { setKey(rk.dataset.rowkey, rk.dataset.name, true); return; } // 日志里点的片段编号：在正在看的这份里筛
+    const k = e.target.closest('[data-key]');
+    if (k) setKey(k.dataset.key, k.dataset.name);
+  });
+
+  $('#openLogs').onclick = async () => {
+    try { toast((await post('/api/runtime/open-logs')).message); } catch (e) { toast(e.message); }
+  };
+  $('#quitBtn').onclick = openQuit;
+  $('#quitClose').onclick = closeQuit;
+  $('#quitDlg').onclick = e => { if (e.target.id === 'quitDlg') closeQuit(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#quitDlg').classList.contains('show')) closeQuit(); });
+  window.addEventListener('hashchange', () => { if (location.hash === '#quit') openQuit(); });
+  $('#quitActs').onclick = e => { const b = e.target.closest('[data-quit]'); if (b) quitAct(b); };
+  $('#exitBar').onclick = e => {
+    const b = e.target.closest('[data-quit]');
+    if (b) quitAct(b);
+    else if (e.target.closest('[data-open-quit]')) openQuit();
+  };
+  if (location.hash === '#quit') openQuit();
+
+  usageSegUI();
+  $('#uSeg').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    U.by = b.dataset.k;
+    usageSegUI();
+    if (U.d) renderUsage(U.d);
+  };
+
+  pullRuntime();
+  pullLogs();
+  loadRuns();
+  pullUsage();
+  pullHealth();
+  setInterval(pullHealth, 120000);
+  $('#healthRe').onclick = () => { healthHTML = ''; $('#healthBody').textContent = '在查…'; pullHealth(); };
+  $('#healthDays').onchange = () => { healthHTML = ''; pullHealth(); };
+  setInterval(pullRuntime, 5000);
+  setInterval(pullLogs, 2000);
+  setInterval(loadRuns, 60000); // 别的窗口重启过：一分钟刷一次列表
+  setInterval(pullUsage, 30000);
+  setInterval(tick, 1000);
+});
+</script>
+</body>
+</html>

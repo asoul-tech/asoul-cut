@@ -1,0 +1,54 @@
+[project]
+name = "asoul-cut"
+version = "1.0.0"
+authors = [{ name = "Victor_AZ12" }]
+description = "A-SOUL 直播切片半自动流水线：转写 → AI 定位 → 人工确认 → 剪切压制 → 封面 / 标题"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "httpx>=0.27",
+    "numpy>=1.26",
+    "pillow>=10.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pypinyin>=0.51",  # AI 修正：替换的字要和原来读音相近（correct.plausible）
+    "tomlkit>=0.12",   # 设置页面改 config.toml / secrets.toml 时保留原来的注释
+    "onnxruntime>=1.20",  # 声纹认成员（voiceprint.py，CPU，不要 torch）
+]
+
+[project.optional-dependencies]
+# 可选的本地转写模块（asr.backend = "qwen3" / "funasr" 才用，要 N 卡）。
+# torch / torchaudio 需要按显卡单独装 CUDA 版（见 README），这里不写死
+asr = [
+    "qwen-asr>=0.0.6",
+    "sox==1.4.1",  # qwen-asr 依赖 sox，1.5.0 在 Windows 上编译失败
+    "hf_xet",
+    "funasr>=1.2",  # 备用后端
+    "modelscope>=1.20",
+]
+dev = ["pytest>=8"]
+# 可选的本地 VAD（[vad]，CPU）：找云端识别的漏段、字幕草稿微调起点。不装也能用，只是不补漏段
+voice = [
+    "silero-vad>=6",
+    "soundfile",
+]
+# 转声纹模型用（tools/export_voiceprint_model.py）
+voiceprint-export = [
+    "pyannote.audio>=4.0",
+    "onnx",
+]
+
+[project.scripts]
+asoul-cut = "asoul_cut.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/asoul_cut"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表情库 · 切片工具</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/theme.css">
+<script src="/ui/theme.js"></script>
+<script src="/ui/shell.js"></script>
+<script src="/ui/stickerlib.js"></script>
+<style>
+/* 只用 theme.css 里的变量，三套主题共用 */
+.page { max-width: 1280px; }
+.about { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; font-size: 13px; color: var(--text2);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.about svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; color: var(--accent-text); }
+.about b { color: var(--text); font-weight: 600; }
+.about p { margin: 0 0 4px; } .about p:last-child { margin: 0; }
+
+.imp { padding: 14px 16px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.drop { border: 2px dashed var(--line2); border-radius: var(--r-sm); padding: 18px; text-align: center; color: var(--dim); font-size: 13px; transition: border-color .15s, background .15s; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.drop b { color: var(--text); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--text2); }
+.row .lbl { color: var(--dim); font-size: 12px; }
+.row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.prog { font-size: 12px; color: var(--text2); }
+.prog ul { margin: 4px 0 0; padding-left: 18px; color: var(--dim); }
+
+.lib { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+/* 左边：一组一行 */
+.groups { padding: 8px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.groups button.g { justify-content: flex-start; width: 100%; border-color: transparent; background: transparent; text-align: left; font-size: 13px; min-height: 30px; padding: 0 8px; }
+.groups button.g:hover { background: var(--hover); }
+.groups button.g.on { background: var(--accent-soft); border-color: var(--accent-line); }
+.groups button.g .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groups button.g .n { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.groups button.g .cv { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--dim); }
+.groups .gacts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 2px; border-top: 1px solid var(--line); margin-top: 8px; }
+.groups .hint { font-size: 11px; color: var(--dim); padding: 4px 8px 2px; line-height: 1.5; }
+
+/* 右边：一组一节 */
+.files { padding: 12px 14px 16px; min-height: 240px; }
+.files .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; font-size: 13px; color: var(--text2);
+  position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 4px 0 8px; border-bottom: 1px solid var(--line); }
+.files .bar h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.set { scroll-margin-top: 56px; }
+.set + .set { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
+.sh .cv { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); flex-shrink: 0; }
+.sh .tt { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.sh .tt b { font-size: 14px; color: var(--text); font-weight: 600; }
+.sh .sub { font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.sh .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel2); cursor: pointer; min-width: 0; }
+.tile:hover { border-color: var(--line3); }
+.tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+/* 透明的图垫棋盘格，看得出哪里是透明的 */
+.tile .im { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden;
+  background: repeating-conic-gradient(var(--panel) 0 25%, var(--hover) 0 50%) 0 0 / 16px 16px; }
+.tile img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tile .nm { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .sz { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.tile input[type=checkbox] { position: absolute; top: 9px; left: 9px; }
+.empty { padding: 30px; text-align: center; color: var(--dim); font-size: 13px; }
+.toast { left: auto; right: 20px; transform: none; max-width: 460px; }
+@media (max-width: 860px) { .lib { grid-template-columns: 1fr; } .groups { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" data-page="stickers"></nav>
+<main class="page">
+  <div class="page-head"><div><h1>表情库</h1>
+    <p>封面编辑器里贴的表情都在这：把图片拖进来批量导入，一组一组分好；和成员同名的组，「摞原话」封面会自动贴上。</p></div>
+    <div class="sp"></div><button class="sm" id="reload" title="重新读一遍">刷新</button></div>
+  <div class="about" id="about"></div>
+  <section class="card imp" aria-label="导入">
+    <div class="drop" id="drop"><b>把图片、文件夹或 zip 压缩包拖到这里</b><br>PNG / WebP / GIF / JPG 都行：导入时转成带透明的 PNG（动图取第一帧），太大的缩到最长边 <span id="maxSide">1024</span> 像素，同一组里一样的图不重复加</div>
+    <div class="row">
+      <span class="lbl">导进</span><select id="tgt" aria-label="导进哪个组"></select>
+      <input id="tgtNew" class="hide" placeholder="新组的名字" maxlength="60" style="width:150px">
+      <label title="选文件夹、拖文件夹进来时，按文件夹名分组（文件夹叫「乃琳」就进「乃琳」组）；zip 按压缩包里的文件夹分组"><input type="checkbox" id="byDir">按文件夹分组</label>
+      <span class="sp" style="flex:1"></span>
+      <button class="sm" id="pickF">选图片…</button>
+      <button class="sm" id="pickD">选文件夹…</button>
+      <input type="file" id="fileF" class="hide" multiple accept="image/*,.zip">
+      <input type="file" id="fileD" class="hide" webkitdirectory multiple>
+    </div>
+    <div class="prog hide" id="prog" role="status"></div>
+  </section>
+  <div class="lib">
+    <section class="card groups" id="groups" aria-label="分组"></section>
+    <section class="card files" id="files" aria-label="表情"><div class="empty">读取中…</div></section>
+  </div>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3600); };
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opt });
+  if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).detail || t; } catch (e) {} throw new Error(String(m).slice(0, 300)); }
+  return r.json();
+};
+const act = body => api('/api/stickers/act', { method: 'POST', body: JSON.stringify(body) });
+const kb = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+const SL = window.StickerLib;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+// at：右边看什么。"*" 全部 / "g:<组名>" 某一组
+const S = { d: null, L: null, at: lsGet('asoul.stickerAt') || '*', picked: new Set(), armed: '', armT: 0, edit: null };
+// 点两次才删：第一次按钮变红、写「再点一次」，3 秒内再点才真删
+function arm(btn, key, text) {
+  if (S.armed === key && Date.now() - S.armT < 3000) { S.armed = ''; return true; }
+  S.armed = key; S.armT = Date.now(); btn.classList.add('armed'); const old = btn.innerHTML; btn.textContent = text;
+  setTimeout(() => { if (S.armed === key) S.armed = ''; btn.classList.remove('armed'); btn.innerHTML = old; }, 3000);
+  return false;
+}
+const count = groups => groups.reduce((a, s) => a + s.files.length, 0);
+const dotOf = name => S.L.colors[name] ? `<span class="dot" style="background:${esc(S.L.colors[name])}"></span>` : '<span class="dot"></span>';
+function about() {
+  const d = S.d, have = new Set(d.groups.filter(g => g.files.length).map(g => g.name));
+  const miss = d.members.filter(m => !have.has(m));
+  $('#about').innerHTML = `${ico('help')}<div>
+    <p>表情库在 <code>${esc(d.dir || '（没配）')}</code>，一个子文件夹一组。<b>成员名的组</b>（${d.members.map(esc).join('、')}，团播用 A-SOUL）
+      是「摞原话」封面右下角${d.auto ? '自动贴' : '可以自动贴（设置里 <code>[cover] auto_sticker</code> 关着）'}的 Q 版表情，一个组里有几张时每条片段固定挑一张${miss.length ? `（还没有的：${miss.map(esc).join('、')}）` : ''}；
+      <b>emoji</b> 组是封面编辑器里点 emoji 时存的，<b>图片</b> 组是编辑器里传的本地图片。删掉的挪进 <code>.trash</code>（不真删）。</p>
+    <p><b>版权自己负责</b>：别人画的表情没授权的别用在公开发布的封面上。</p></div>`;
+}
+// 现在右边要显示的几组
+function current() {
+  const g = S.at.startsWith('g:') && S.L.groups.find(x => x.name === S.at.slice(2));
+  if (g) return { title: g.label, groups: [g] };
+  S.at = '*';
+  return { title: '全部', groups: S.L.groups };
+}
+function groupsHtml() {
+  const L = S.L;
+  let h = `<button class="g${S.at === '*' ? ' on' : ''}" data-at="*"><span class="nm">全部</span><span class="n">${count(L.groups)}</span></button>`
+    + L.groups.map(g => `<button class="g${S.at === 'g:' + g.name ? ' on' : ''}" data-at="g:${esc(g.name)}" title="${esc(g.label)}（${g.files.length} 张）">${g.member ? dotOf(g.name)
+      : g.cover ? `<img class="cv" loading="lazy" src="${esc(SL.url(g.cover, 64, g.coverV))}" alt="">` : '<span class="cv"></span>'}<span class="nm">${esc(g.label)}</span><span class="n">${g.files.length}</span></button>`).join('');
+  h += S.edit && S.edit.kind === 'gnew'
+    ? `<div class="gacts"><input id="edIn" maxlength="60" value="${esc(S.edit.value)}" placeholder="新组的名字" style="width:100%">
+        <button class="sm primary" id="edOk">建这个组</button><button class="sm ghost" id="edX">取消</button></div>`
+    : `<div class="gacts"><button class="sm" id="gNew">${ico('plus')}新建组</button></div>`;
+  return h + '<div class="hint">把成员的 Q 版表情放进和成员同名的组（如「乃琳」），摞原话封面就会自动贴上。</div>';
+}
+function barHtml(cur) {
+  const n = S.picked.size, others = S.d.groups.map(g => g.name).filter(Boolean);
+  return `<h2>${esc(cur.title)}</h2><span>${cur.groups.length > 1 ? `${cur.groups.length} 组 · ` : ''}${count(cur.groups)} 张${n ? `，选了 ${n} 张` : ''}</span><span class="sp" style="flex:1"></span>
+    ${n ? `<select id="mvTo" aria-label="移到哪个组"><option value="">移到…</option>${others.map(g => `<option>${esc(g)}</option>`).join('')}</select>` : ''}
+    ${n === 1 ? (S.edit?.kind === 'fren' ? `<input id="edIn" maxlength="60" value="${esc(S.edit.value)}" style="width:160px" aria-label="新的文件名"><button class="sm primary" id="edOk">改名</button><button class="sm ghost" id="edX">取消</button>` : '<button class="sm" id="ren">改名</button>') : ''}
+    ${n ? `<button class="sm danger" id="del">${ico('trash')}删除</button><button class="sm ghost" id="unpick">不选</button>` : (count(cur.groups) ? '<span style="font-size:12px;color:var(--dim)">点图选中，能移到别的组、改名、删除</span>' : '')}`;
+}
+function tileHtml(f) {
+  const on = S.picked.has(f.path);
+  return `<div class="tile${on ? ' on' : ''}" data-p="${esc(f.path)}" title="${esc(f.path)}（${f.w}×${f.h}）">
+      <input type="checkbox" ${on ? 'checked' : ''} aria-label="选中 ${esc(f.name)}" tabindex="-1">
+      <div class="im"><img loading="lazy" src="${esc(SL.url(f.src, 200, f.v))}" alt="${esc(f.name)}"></div>
+      <div class="nm">${esc(f.label)}</div><div class="sz">${f.w}×${f.h} · ${kb(f.size)}</div></div>`;
+}
+function setHtml(g, i) {
+  const ren = S.edit?.kind === 'gren' && S.edit.group === g.name;
+  const acts = !g.name ? '' : ren
+    ? `<input id="edIn" maxlength="60" value="${esc(S.edit.value)}" placeholder="组的新名字" style="width:150px"><button class="sm primary" id="edOk">改名</button><button class="sm ghost" id="edX">取消</button>`
+    : `${g.files.length ? `<button class="sm ghost" data-all="${i}">${g.files.every(f => S.picked.has(f.path)) ? '不选' : '全选'}</button>` : ''}
+       <button class="sm ghost" data-gren="${esc(g.name)}">改名</button><button class="sm ghost danger" data-gdel="${esc(g.name)}">删除组</button>`;
+  const cover = g.cover ? `<img class="cv" loading="lazy" src="${esc(SL.url(g.cover, 80, g.coverV))}" alt="">` : '<span class="cv"></span>';
+  return `<div class="set" id="set${i}"><div class="sh">${cover}
+      <div class="tt"><b>${esc(g.label)}</b><span class="sub">${g.member ? dotOf(g.name) : ''}<span>${g.files.length} 张</span>${g.member ? '<span class="chip ok" title="摞原话封面右下角自动贴这个组里的">自动贴</span>' : ''}</span></div>
+      <div class="acts">${acts}</div></div>
+    ${g.files.length ? `<div class="grid">${g.files.map(tileHtml).join('')}</div>`
+      : `<div class="empty">这个组还没有图：把图片拖到上面，「导进」选「${esc(g.name)}」</div>`}</div>`;
+}
+function filesHtml() {
+  const cur = current();
+  S.cur = cur;
+  if (!cur.groups.length) return `<div class="bar" id="bar">${barHtml(cur)}</div><div class="empty">表情库还是空的：把图片拖到上面导入</div>`;
+  return `<div class="bar" id="bar">${barHtml(cur)}</div>${cur.groups.map(setHtml).join('')}`;
+}
+function tgtOpts() {
+  const names = S.d.groups.map(g => g.name).filter(Boolean);
+  const base = [...new Set([...S.d.members, 'emoji', '图片', ...names])];
+  const at = S.at.startsWith('g:') ? S.at.slice(2) : '';
+  const cur = $('#tgt').value || at || '图片';
+  $('#tgt').innerHTML = base.map(g => `<option ${g === cur ? 'selected' : ''}>${esc(g)}</option>`).join('') + '<option value="+">新建一个组…</option>';
+}
+function go(at, scroll = true) {
+  S.at = at; S.picked.clear(); S.edit = null; lsSet('asoul.stickerAt', at);
+  if (at.startsWith('g:') && at.slice(2)) $('#tgt').value = at.slice(2);
+  render();
+  if (scroll && $('.lib').getBoundingClientRect().top < 0) $('.lib').scrollIntoView({ block: 'start' });
+}
+function render() {
+  S.L = SL.build(S.d);
+  const gs = $('#groups'), top = gs.scrollTop;
+  gs.innerHTML = groupsHtml(); gs.scrollTop = top;
+  gs.querySelectorAll('[data-at]').forEach(b => b.onclick = () => go(b.dataset.at));
+  if ($('#gNew')) $('#gNew').onclick = () => { S.edit = { kind: 'gnew', value: '' }; render(); };
+  $('#files').innerHTML = filesHtml();
+  bindFiles(); bindEdit();
+}
+// 新建组 / 组改名 / 图改名：页面里的输入框，回车确定、Esc 取消
+function bindEdit() {
+  const inp = $('#edIn'); if (!inp) return;
+  inp.focus(); inp.select();
+  const done = async () => {
+    const v = inp.value.trim(), e = S.edit; if (!v) { toast('名字不能空着'); return; }
+    try {
+      if (e.kind === 'gnew') { const r = await act({ action: 'mkdir', name: v }); S.at = 'g:' + r.group; }
+      else if (e.kind === 'gren') { if (v !== e.group) { const r = await act({ action: 'rename_group', group: e.group, name: v }); if (S.at === 'g:' + e.group) S.at = 'g:' + r.group; } }
+      else if (v !== e.value) { await act({ action: 'rename', paths: [e.path], name: v }); S.picked.clear(); }
+      S.edit = null; lsSet('asoul.stickerAt', S.at); await load(); toast('好了');
+    } catch (err) { toast(err.message); }
+  };
+  $('#edOk').onclick = done;
+  $('#edX').onclick = () => { S.edit = null; render(); };
+  inp.onkeydown = ev => { if (ev.key === 'Enter') done(); if (ev.key === 'Escape') { S.edit = null; render(); } };
+}
+function rebar() { $('#bar').innerHTML = barHtml(S.cur); bindBar(); }
+function bindBar() {
+  if ($('#unpick')) $('#unpick').onclick = () => { S.picked.clear(); render(); };
+  if ($('#mvTo')) $('#mvTo').onchange = async e => {
+    if (!e.target.value) return;
+    try { const r = await act({ action: 'move', paths: [...S.picked], group: e.target.value }); S.picked.clear(); await load(); toast(`挪了 ${r.n} 张到「${e.target.value}」`); } catch (e2) { toast(e2.message); }
+  };
+  if ($('#ren')) $('#ren').onclick = () => {
+    const p = [...S.picked][0];
+    S.edit = { kind: 'fren', path: p, value: p.split('/').pop().replace(/\.[a-z]+$/i, '') };
+    rebar(); bindEdit();
+  };
+  if ($('#del')) $('#del').onclick = async e => {
+    if (!arm(e.currentTarget, 'del', `再点一次删除 ${S.picked.size} 张`)) return;
+    try { const r = await act({ action: 'delete', paths: [...S.picked] }); S.picked.clear(); await load(); toast(`删了 ${r.n} 张（挪进了 .trash）`); } catch (e2) { toast(e2.message); }
+  };
+}
+function bindFiles() {
+  const box = $('#files');
+  bindBar();
+  // 选中图：只改这一格和上面那一条，不整个重画（全部几百张时重画会闪）
+  box.querySelectorAll('.tile[data-p]').forEach(t => t.onclick = () => {
+    const p = t.dataset.p, on = !S.picked.has(p);
+    on ? S.picked.add(p) : S.picked.delete(p);
+    t.classList.toggle('on', on); t.querySelector('input').checked = on;
+    if (S.edit?.kind === 'fren') S.edit = null;
+    rebar();
+  });
+  box.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
+    const g = S.cur.groups[+b.dataset.all], all = g.files.every(f => S.picked.has(f.path));
+    g.files.forEach(f => all ? S.picked.delete(f.path) : S.picked.add(f.path));
+    $('#files').innerHTML = filesHtml(); bindFiles();
+  });
+  box.querySelectorAll('[data-gren]').forEach(b => b.onclick = () => { S.edit = { kind: 'gren', group: b.dataset.gren, value: b.dataset.gren }; $('#files').innerHTML = filesHtml(); bindFiles(); bindEdit(); });
+  box.querySelectorAll('[data-gdel]').forEach(b => b.onclick = async e => {
+    const g = b.dataset.gdel, n = (S.d.groups.find(x => x.name === g) || { files: [] }).files.length;
+    if (!arm(e.currentTarget, 'g:' + g, `再点一次删除（${n} 张一起）`)) return;
+    try { const r = await act({ action: 'drop_group', group: g }); if (S.at === 'g:' + g) S.at = '*'; await load(); toast(`删了「${g}」这个组（${r.n} 张挪进了 .trash）`); } catch (e2) { toast(e2.message); }
+  });
+}
+async function load() {
+  try { S.d = await api('/api/stickers'); } catch (e) { $('#files').innerHTML = `<div class="empty">读不出来：${esc(e.message)}</div>`; return; }
+  $('#maxSide').textContent = S.d.max_side;
+  about(); tgtOpts(); render();
+}
+// ---------- 导入：一张一张传（请求体就是文件本身），zip 交给后端解开 ----------
+const IMG = /\.(png|webp|gif|jpe?g|bmp|zip)$/i;
+function target() {
+  const v = $('#tgt').value;
+  return v === '+' ? ($('#tgtNew').value.trim() || '') : v;
+}
+$('#tgt').onchange = () => { $('#tgtNew').classList.toggle('hide', $('#tgt').value !== '+'); if ($('#tgt').value === '+') $('#tgtNew').focus(); };
+// items：[{file, dir}]，dir 是它所在文件夹的名字（按文件夹分组时用）
+async function upload(items) {
+  items = items.filter(x => IMG.test(x.file.name));
+  if (!items.length) { toast('没有能导入的图片（PNG / WebP / GIF / JPG，或 zip）'); return; }
+  const tg = target();
+  if (!tg) { toast('先写新组的名字'); $('#tgtNew').focus(); return; }
+  const byDir = $('#byDir').checked, el = $('#prog');
+  el.classList.remove('hide');
+  const res = { added: 0, same: 0, failed: [] };
+  for (let i = 0; i < items.length; i++) {
+    const { file, dir } = items[i];
+    el.innerHTML = `<span class="busy">${ico('refresh')}</span> 导入中 ${i + 1}/${items.length}：${esc(file.name)}`;
+    const g = byDir && dir ? dir : tg;
+    const q = new URLSearchParams({ group: g, name: file.name, ...(byDir ? { zip_groups: '1' } : {}) });
+    try {
+      const r = await fetch('/api/stickers/upload?' + q, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { res.failed.push({ name: file.name, error: typeof d.detail === 'string' ? d.detail : `HTTP ${r.status}` }); continue; }
+      res.added += d.added.length; res.same += d.same.length; res.failed.push(...d.failed);
+    } catch (e) { res.failed.push({ name: file.name, error: e.message }); }
+  }
+  el.innerHTML = `导入完了：加了 <b>${res.added}</b> 张${res.same ? `，${res.same} 张组里已经有一样的（没重复加）` : ''}${res.failed.length ? `，${res.failed.length} 个没导进去：<ul>${res.failed.slice(0, 20).map(f => `<li>${esc(f.name)}：${esc(f.error)}</li>`).join('')}${res.failed.length > 20 ? `<li>……还有 ${res.failed.length - 20} 个</li>` : ''}</ul>` : ''}`;
+  if (!byDir) { S.at = 'g:' + tg; lsSet('asoul.stickerAt', S.at); }
+  $('#tgtNew').value = '';
+  await load();
+}
+$('#pickF').innerHTML = `${ico('image')}选图片…`; $('#pickD').innerHTML = `${ico('folder')}选文件夹…`;  // 图标要等 shell.js 的 ico
+$('#pickF').onclick = () => $('#fileF').click();
+$('#pickD').onclick = () => $('#fileD').click();
+$('#fileF').onchange = e => { upload([...e.target.files].map(f => ({ file: f, dir: '' }))); e.target.value = ''; };
+$('#fileD').onchange = e => { upload([...e.target.files].map(f => { const p = (f.webkitRelativePath || '').split('/'); return { file: f, dir: p.length > 1 ? p[p.length - 2] : '' }; })); e.target.value = ''; };
+// 拖进来的文件夹：一层层读出里面的文件
+async function walk(entry, dir, out) {
+  if (entry.isFile) { await new Promise(ok => entry.file(f => { out.push({ file: f, dir }); ok(); }, ok)); return; }
+  if (entry.isDirectory) {
+    const rd = entry.createReader();
+    for (;;) {
+      const batch = await new Promise(ok => rd.readEntries(ok, () => ok([])));
+      if (!batch.length) break;
+      for (const e of batch) await walk(e, entry.name, out);
+    }
+  }
+}
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+drop.addEventListener('drop', async e => {
+  const out = [], items = [...(e.dataTransfer.items || [])];
+  const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) { for (const en of entries) await walk(en, '', out); }
+  else out.push(...[...e.dataTransfer.files].map(f => ({ file: f, dir: '' })));
+  upload(out);
+});
+$('#reload').onclick = load;
+load();
+</script>
+</body>
+</html>
