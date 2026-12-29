@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import heapq
 import math
+import re
 import threading
 from bisect import bisect_left
 from collections import Counter
@@ -227,6 +228,11 @@ def events(rec: Recording) -> tuple[list[dict], list[float]]:
     return out
 
 
+# 夹在文字里的表情代码（「好耶[dog]」「[某某表情包_扶我下]」）：B 站显示成图，这里没有图可画，去掉。
+# 录播姬没开「原始数据」时录播里没有表情标记（e["emo"]），整条都是表情的也靠这个认出来
+EMOTE_CODE = re.compile(r"\[[^\[\]]{1,40}\]")
+
+
 def _text(s: str) -> str:
     s = " ".join((s or "").split())
     return s if len(s) <= MAX_CHARS else s[:MAX_CHARS - 1] + "…"
@@ -262,6 +268,8 @@ def collect(rec: Recording, c: dict, st: dict | None = None) -> tuple[list[dict]
                 skipped["抽奖等自动弹幕"] += 1
             elif hit(text):
                 skipped["违禁词"] += 1
+            elif not (text := EMOTE_CODE.sub("", text).strip()):
+                skipped["表情弹幕"] += 1
             else:
                 dms.append({"t": round(e["t"] + off - p.s + p.out, 3), "text": text, "mode": e.get("m", 1), "color": e.get("col")})
     dms.sort(key=lambda d: d["t"])

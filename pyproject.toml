@@ -1,6 +1,6 @@
 [project]
 name = "asoul-cut"
-version = "1.0.0"
+version = "1.0.1"
 authors = [{ name = "Victor_AZ12" }]
 description = "A-SOUL 直播切片半自动流水线：转写 → AI 定位 → 人工确认 → 剪切压制 → 封面 / 标题"
 readme = "README.md"

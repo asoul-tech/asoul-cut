@@ -545,3 +545,8 @@ def test_overlay_chain_moving():
     for s in slots:
         assert all(float(x["until"]) <= float(y["at"]) for x, y in zip(s, s[1:]))
 
+
+def test_emote_codes_are_dropped_without_raw_data():
+    """录播姬没开「原始数据」时没有表情标记：方括号里的表情代码去掉，剩下的字照画；整条都是代码的不剩字。"""
+    f = lambda t: danmaku_render.EMOTE_CODE.sub("", t).strip()  # noqa: E731
+    assert f("[2026嘉然的画册动态表情包_扶我下]") == "" and f("好耶[dog][dog]") == "好耶" and f("馍一熬[笑") == "馍一熬[笑"

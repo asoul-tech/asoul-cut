@@ -562,7 +562,8 @@ def _local_secrets(path: str | Path | None = None) -> dict:
             sec = tomllib.load(f)
     for k, v in os.environ.items():
         if k.endswith("_API_KEY") and v:
-            sec.setdefault(k[: -len("_API_KEY")].lower(), {}).setdefault("api_key", v)
+            one = sec.setdefault(k[: -len("_API_KEY")].lower(), {})
+            one["api_key"] = one.get("api_key") or v  # 文件里填了用文件的；模板里留空的 "" 不算填了
     return sec
 
 

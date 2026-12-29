@@ -147,3 +147,14 @@ def test_ollama_unload_others_tolerates_bad_reply(tmp_path, monkeypatch):
 
     o.client = httpx.Client(transport=httpx.MockTransport(handler))
     assert o.unload_others(keep=("a",)) == ["b"] and posted == ["b", "c"]
+
+
+def test_env_key_fills_blank_in_secrets_file(tmp_path, monkeypatch):
+    """密钥文件照模板留空的 api_key 不挡环境变量；填了的以文件为准。"""
+    from asoul_cut import config
+    f = tmp_path / "secrets.toml"
+    f.write_text('[aliyun]\napi_key = ""\nbase_url = "https://x"\n[volcengine]\napi_key = "文件里的"\n', encoding="utf-8")
+    monkeypatch.setenv("ALIYUN_API_KEY", "环境里的")
+    monkeypatch.setenv("VOLCENGINE_API_KEY", "环境里的")
+    sec = config.load_secrets(f)
+    assert sec["aliyun"] == {"api_key": "环境里的", "base_url": "https://x"} and sec["volcengine"]["api_key"] == "文件里的"
