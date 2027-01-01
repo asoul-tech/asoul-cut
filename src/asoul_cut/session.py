@@ -101,13 +101,21 @@ def rec_id_for(src: Path) -> str:
     m = _NAME_RE.match(src.stem)
     if m:
         return f"{m[1]}-{m[2]}-{m[3]}"
+    return clip_id_for(src)
+
+
+def clip_id_for(src: Path) -> str:
+    """剪好的片段（Recording.open 的 clip）的编号：文件名 + 路径的哈希。文件名还是录播姬格式的（从录播剪出来没改名）也不按
+    「房间号-日期-时间」，不然会和原来那场录播用同一个工作目录。"""
     safe = re.sub(r"[^\w-]", "_", src.stem)[:40]
     return f"{safe}-{hashlib.md5(str(src).encode()).hexdigest()[:6]}"
 
 
 def rec_start(rec_id: str, meta: dict) -> float:
     """录播文件开始录制的时间（epoch 秒）。优先用文件名里的日期时间（录播姬按本机时间命名，同一台机器上前后一致），
-    文件名不是录播姬格式时用 XML 里的 start_time。"""
+    文件名不是录播姬格式时用 XML 里的 start_time。剪好的片段不知道是直播的哪一段，返回 0（不知道）。"""
+    if meta.get("clip"):
+        return 0.0
     m = re.match(r"\d+-(\d{8})-(\d{6})$", rec_id)
     if m:
         return datetime.strptime(m[1] + m[2], "%Y%m%d%H%M%S").timestamp()
@@ -121,6 +129,18 @@ def rec_start(rec_id: str, meta: dict) -> float:
 def work_dir_for(cfg: dict, src: str | Path) -> Path:
     """录播对应的工作目录（不要求文件已存在，Webhook 收到事件时文件可能还没建出来）。"""
     return resolve_path(cfg["paths"]["work_dir"]) / rec_id_for(Path(src).resolve())
+
+
+def room_for(rec_id: str, meta: dict) -> str:
+    """房间号：XML 里的，没有就用文件名里的。剪好的片段用自己的编号：不知道是直播的哪一段，不能和别的文件按房间 + 时间对上。"""
+    if meta.get("clip"):
+        return rec_id
+    return str((meta.get("record_info") or {}).get("roomid") or rec_id.split("-")[0])
+
+
+def clip_dir_for(cfg: dict, src: str | Path) -> Path:
+    """剪好的片段的工作目录（不要求已经建了）。"""
+    return resolve_path(cfg["paths"]["work_dir"]) / clip_id_for(Path(src).resolve())
 
 
 def read_record_info(xml_path: Path) -> dict:
@@ -143,11 +163,12 @@ class Recording:
     cfg: dict
 
     @classmethod
-    def open(cls, cfg: dict, src: str | Path) -> "Recording":
+    def open(cls, cfg: dict, src: str | Path, clip: bool = False) -> "Recording":
+        """clip：剪好的片段（只出字幕和说话人，pipeline.prepare 的 clip）：单独一个工作目录，不和任何直播归成一场。"""
         src = Path(src).resolve()
         if not src.exists():
             raise FileNotFoundError(src)
-        work = work_dir_for(cfg, src)
+        work = clip_dir_for(cfg, src) if clip else work_dir_for(cfg, src)
         work.mkdir(parents=True, exist_ok=True)
         rec = cls(src=src, work=work, cfg=cfg)
         if not rec.p("meta.json").exists():
@@ -155,6 +176,7 @@ class Recording:
             meta["source"] = str(src)
             if rec.xml:
                 meta["record_info"] = read_record_info(rec.xml)
+            meta["added"] = round(time.time(), 3)  # 不知道什么时候录的（文件名不是录播姬格式、也没有 XML）时场次列表按它排
             save_json(rec.p("meta.json"), meta)
         return rec
 
@@ -175,6 +197,20 @@ class Recording:
     @property
     def meta(self) -> dict:
         return load_json(self.p("meta.json"))
+
+    @property
+    def clip(self) -> bool:
+        """是不是导入的剪好的片段（只出字幕和说话人，不选片、出片时不自动起标题）。"""
+        return bool(self.meta.get("clip"))
+
+    @property
+    def no_ai(self) -> bool:
+        """整场录播只转写、没用 AI 挑片段（pipeline.prepare 的 ai=False）：片段自己切，出片时不自动起标题。"""
+        return bool(self.meta.get("no_ai"))
+
+    @property
+    def room(self) -> str:
+        return room_for(self.id, self.meta)
 
     @property
     def duration(self) -> float:

@@ -92,8 +92,8 @@ def _llm_rows(cfg: dict) -> list[dict]:
     rows = []
     for secret, uses in cloud.items():
         src = secret_section(cfg, secret)[1]
-        rows.append(_row("必需", f"云端大模型（{secret}）", ON if src else MISSING,
-                         "、".join(uses) + ("" if src else f"；secrets.toml 的 [{secret}] 没填 key")))
+        rows.append(_row("可选", f"云端大模型（{secret}）", ON if src else OFF, "、".join(uses) + (
+            "" if src else "：没填 key，这几样用不了；片段自己切、标题自己写照样能出片")))
     for b in bad:
         rows.append(_row("必需", "云端大模型", MISSING, b))
     if local:
@@ -121,7 +121,7 @@ def status(cfg: dict) -> list[dict]:
         rows.append(_row("必需", "云端转写（火山）", ON if volc_src else MISSING,
                          "key 填好了" if volc_src else "secrets.toml 的 [volcengine] api_key 没填"))
     llm = _llm_rows(cfg)
-    rows += [r for r in llm if r["group"] == "必需"]
+    rows += [r for r in llm if r["group"] == "必需" or r["name"].startswith("云端大模型")]
 
     if asr["backend"] in LOCAL:
         ok = local_ready(asr["backend"])
@@ -200,8 +200,22 @@ NEEDS = {
     "prepare": ("asr", "highlight", "topics", "correct"), "follow": ("asr", "highlight", "topics", "correct"),
     "transcribe": ("asr",), "highlight": ("highlight", "topics", "correct"), "topics": ("topics",),
     "correct": ("correct",), "title": ("title",), "finish": ("title",),
+    # 剪好的片段（prepare --clip）、不用 AI 挑（prepare --no-ai）：处理只要转写的 key，出片不起标题、不要模型
+    "no_ai": ("asr", "correct"), "no_ai_finish": (),
 }
 TASK_NAMES = {"highlight": "AI 定位", "topics": "话题时间线", "correct": "AI 修正", "title": "起标题"}
+
+
+def llm_ready(cfg: dict, task: str) -> bool:
+    """这个环节的大模型能不能用：填了 key，或者用本地模型。没填的不算出错：不用 AI，片段自己切、标题自己写。
+    模型名写错了也算能用：照旧报错，别悄悄当成不用 AI。"""
+    from .llm import LLMError, model_spec
+
+    try:
+        spec = model_spec(cfg, cfg["llm"][task])
+    except LLMError:
+        return True
+    return spec["backend"] == "ollama" or bool(secret_section(cfg, spec["secret"])[1])
 
 
 def missing(cfg: dict, cmd: str) -> list[str]:

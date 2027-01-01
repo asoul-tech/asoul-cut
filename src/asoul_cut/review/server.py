@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from .. import categories, correct, cover, coverfx, cut, dmread, feedback, fonts, llm, media, outage, overview, pipeline, prompts, render, roomlog, runtime, sc, speech, store, stream, styles, title, topics
+from .. import categories, correct, cover, coverfx, cut, dmread, feedback, fonts, llm, media, modules, outage, overview, pipeline, prompts, render, roomlog, runtime, sc, speech, store, stream, styles, title, topics
 from .. import setup as setupmod
 from .. import stickers as stickermod
 from .. import retx as retxmod
@@ -284,6 +284,8 @@ class EncoderTestBody(BaseModel):
 class PrepareBody(BaseModel):
     path: str  # 录播 FLV 的完整路径
     style: str | None = None  # 这一场用的风格；None / "" = 之前选过的或设置里的默认
+    clip: bool = False  # 已经剪好的片段：只出字幕和说话人，不分话题、不选片（pipeline.prepare 的 clip）
+    ai: bool = True     # False = 整场录播不用 AI 挑片段：只转写、认说话人，片段自己切
 
 
 class RetxBody(BaseModel):
@@ -1103,7 +1105,8 @@ document.getElementById('go').onclick = async e => {{
                           sp.get("style"), sp.get("version"), sp.get("sc", True))
             return f"重新排上了：{item.get('what', '')}"
         if kind == "prepare":
-            submit_prepare(Recording.open(cfg, Path(sp["src"])), sp.get("style"))
+            clip = bool(sp.get("clip"))
+            submit_prepare(Recording.open(cfg, Path(sp["src"]), clip=clip), sp.get("style"), clip, bool(sp.get("ai", True)))
             return f"重新排上了：{item.get('what', '')}"
         if kind == "draft":
             submit_draft(rec(sp["rid"]), sp["cid"], bool(sp.get("force")))
@@ -1647,12 +1650,15 @@ document.getElementById('go').onclick = async e => {{
     @app.get("/api/raw")
     def raw_list():
         """录播姬目录里的录播，标出处理过没有。"""
-        return {"recorder_dir": cfg["hook"]["recorder_dir"], "files": setupmod.raw_files(cfg)}
+        return {"recorder_dir": cfg["hook"]["recorder_dir"], "files": setupmod.raw_files(cfg),
+                "ai": modules.llm_ready(cfg, "highlight")}
 
     @app.post("/api/raw/pick")
-    def raw_pick(request: Request):
+    def raw_pick(request: Request, clip: bool = False):
         local_only(request)
         try:
+            if clip:  # 剪好的片段：不从录播目录开始找
+                return {"path": setupmod.pick_file("选剪好的片段", "视频|" + ";".join(f"*{x}" for x in MEDIA_TYPES))}
             return {"path": setupmod.pick_file("选要处理的录播", "录播|" + ";".join(f"*{x}" for x in MEDIA_TYPES), cfg["hook"]["recorder_dir"])}
         except Exception as e:  # noqa: BLE001 — 弹不出来就让人手填
             raise HTTPException(400, f"弹不出选文件的对话框，手动填路径：{e}") from None
@@ -1668,10 +1674,10 @@ document.getElementById('go').onclick = async e => {{
             raise HTTPException(400, f"不是录播文件（能用的格式：{'、'.join(MEDIA_TYPES)}）：{src}")
         if body.style and not styles.find(cfg, body.style):
             raise HTTPException(400, f"没有风格「{body.style}」")
-        miss = missing(cfg, "prepare")
+        miss = missing(cfg, "no_ai" if body.clip or not body.ai else "prepare")
         if miss:
             raise HTTPException(400, "开工前检查没通过，先在「设置」里补上：" + "；".join(miss))
-        r = Recording.open(cfg, src)
+        r = Recording.open(cfg, src, clip=body.clip)
         # 正在跟的不能同时处理：两边一起写音频、转写、候选。跟直播出错 / 停下等恢复的可以，
         # 处理录播会按现在的文件重新量时长、补上没转完的（pipeline._after_follow）
         if following_now(r):
@@ -1680,12 +1686,14 @@ document.getElementById('go').onclick = async e => {{
         # 已经挑过片段的：不重挑（会冲掉审核结果），风格也不改，起标题时还能临时换
         if style is not None and r.has("candidates.json") and (style or styles.default_ref(cfg)) != styles.of_rec(r):
             style, note = None, f"这场已经挑过片段了，风格还是「{styles.of_rec(r)}」（起标题时可以临时换）"
-        job = submit_prepare(r, style)
+        job = submit_prepare(r, style, body.clip, body.ai)
         return {**job, "rid": r.id, "note": note}
 
-    def submit_prepare(r: Recording, style: str | None) -> dict:
-        return preps.submit(f"prepare/{r.id}", lambda log: pipeline.prepare(r, log=log, style=style),
-                            redo={"type": "prepare", "src": str(r.src), "style": style}, what=f"处理录播 {r.src.name}")
+    def submit_prepare(r: Recording, style: str | None, clip: bool = False, ai: bool = True) -> dict:
+        kw = {**({"clip": True} if clip else {}), **({} if ai else {"ai": False})}
+        return preps.submit(f"prepare/{r.id}", lambda log: pipeline.prepare(r, log=log, style=style, **kw),
+                            redo={"type": "prepare", "src": str(r.src), "style": style, **kw},
+                            what=f"{'剪好的片段' if clip else '处理录播'} {r.src.name}")
 
     def following_now(r: Recording) -> bool:
         """接收端正在跟这个录播文件（排着、跟着、暂停着）。跟直播出错停了、等恢复的不算。"""
@@ -1891,8 +1899,9 @@ document.getElementById('go').onclick = async e => {{
             cands = [c for doc in docs for c in doc["candidates"] if not c.get("dropped") and shown(c)]
             last, t1 = g[-1]
             out.append({
-                "id": first.id, "name": info.get("name", ""), "title": info.get("title", first.src.stem),
+                "id": first.id, "name": info.get("name", ""), "title": first.src.stem if first.clip else info.get("title", first.src.stem),
                 "start_time": info.get("start_time", ""), "duration": t1 - t0 + last.duration, "files": len(g),
+                "clip": first.clip,  # 导入的剪好的片段：下拉框里写「剪好的片段」+ 文件名
                 "total": len(cands), "approved": sum(c.get("status") == "approved" for c in cands),
                 "partial": any(doc.get("partial") for doc in docs) or any(stream.following(r) for r, _ in g),
                 "live": any(stream.following(r) for r, _ in g),
@@ -1977,7 +1986,10 @@ document.getElementById('go').onclick = async e => {{
         for r, _ in g:  # 还没预览的后台补上（跟直播收尾时不做了）
             ensure_previews(r)
         rc = cfg["render"]
-        return {"id": g[0][0].id, "parts": parts, "candidates": cands, "partial": partial, "updated": max(updated),
+        return {"id": g[0][0].id, "parts": parts, "candidates": cands, "partial": partial,
+                # 没用 AI 挑片段（处理录播时选的，或者没填大模型的 key）：页面上说去哪自己切
+                "no_ai": any(r.no_ai for r, _ in g) or (not modules.llm_ready(cfg, "highlight") and any(p["following"] for p in parts)),
+                "updated": max(updated),
                 "sub_styles": cfg["subtitle"]["colors"], "sub_default": render.default_sub_style(g[0][0]),
                 "sub_other": other_style(cfg), "sub_outline": sub_outline(cfg),  # 页面上叠的字幕照成片的描边粗细画
                 "sub_size": sub_size(cfg), "sub_font": sub_font_view(),  # 和成片一样的字号、字体
@@ -2569,21 +2581,7 @@ document.getElementById('go').onclick = async e => {{
         return c
 
     def new_manual(r: Recording, start: float, end: float, title: str, reason: str = "人工添加", **extra) -> dict:
-        """人工添加一条候选（source = manual，跟直播重算候选时照样留着），接着最大编号往后编。"""
-        with store.locked(r):
-            doc = store.load(r)
-            n = max([int(c["id"][1:]) for c in doc["candidates"] if str(c.get("id", ""))[1:].isdigit()] + [0]) + 1
-            c = {
-                "id": f"c{n:02d}", "start": start, "end": end, "start_line": None, "end_line": None,
-                "title": (title or "").strip()[:40] or "手动添加", "summary": "", "reason": reason,
-                "category": "", "llm_score": 0,  # 类别人来定（先是未分类）
-                "score": 0, "source": "manual", "status": "pending",
-                "signals": {"peak_heat": 0, "dm_count": 0, "money": 0, "ritual": 0, "top": [], "sc": []}, **extra,
-            }
-            doc["candidates"].append(c)
-            doc["candidates"].sort(key=lambda x: x["start"])
-            store.save(r, doc)
-        return c
+        return store.add_manual(r, start, end, title, reason, **extra)
 
     @app.post("/api/recs/{rid}/cands")
     def add(rid: str, body: NewCand):
@@ -2645,14 +2643,15 @@ document.getElementById('go').onclick = async e => {{
                 todo.append(src)
         if body.dry_run or not todo:
             return {"queued": [], "todo": [s.name for s in todo], "skipped": skipped}
-        miss = missing(cfg, "prepare")
+        ai = not g[0][0].no_ai and modules.llm_ready(cfg, "highlight")  # 这一场没用 AI 挑的，补的几个文件也不用
+        miss = missing(cfg, "prepare" if ai else "no_ai")
         if miss:
             raise HTTPException(400, "开工前检查没通过，先在「设置」里补上：" + "；".join(miss))
         style = styles.of_rec(g[0][0])  # 和这场已经处理过的用同一个风格
         queued = []
         for src in todo:
             r = Recording.open(cfg, src)
-            submit_prepare(r, None if r.has("candidates.json") else style)
+            submit_prepare(r, None if r.has("candidates.json") else style, ai=ai)
             queued.append(src.name)
         runtime.LOG.add(f"处理录播：{g[0][0].id} 那场里没处理的 {len(queued)} 个录播文件排进了队列", "审核页面")
         return {"queued": queued, "todo": [], "skipped": skipped}

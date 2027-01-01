@@ -10,8 +10,20 @@ from .config import load_config
 
 
 def _rec(cfg, src):
-    from .session import Recording
-    return Recording.open(cfg, src)
+    """按路径打开；文件名是录播姬格式、但只当剪好的片段导入过（prepare --clip）的，用片段那个工作目录。"""
+    from .session import Recording, clip_dir_for, work_dir_for
+    clip = not (work_dir_for(cfg, src) / "meta.json").exists() and (clip_dir_for(cfg, src) / "meta.json").exists()
+    return Recording.open(cfg, src, clip=clip)
+
+
+def _by_hand(cfg, src) -> bool:
+    """这个文件是不是当剪好的片段导入的、或者没用 AI 挑（出片不自动起标题，不要大模型的 key）。只看，不建工作目录。"""
+    from .session import clip_dir_for, load_json, work_dir_for
+    for d in (work_dir_for(cfg, src), clip_dir_for(cfg, src)):
+        if (d / "meta.json").exists():
+            m = load_json(d / "meta.json")
+            return bool(m.get("clip") or m.get("no_ai"))
+    return False
 
 
 FIN_DEFAULT = "。不写 = 这条在审核页面单独选的，没选过就按设置页「出片默认」（[render.finish]，默认压字幕、不加弹幕）"
@@ -64,6 +76,10 @@ def _main(argv: list[str] | None = None) -> None:
     approved = "候选 id，逗号分隔，如 c01,c03；不写 = 所有已通过的"
 
     sp = rec_cmd("prepare", "全自动部分：转写 → 弹幕 → AI 定位（预览默认不截，审核页面要看时再截）")
+    sp.add_argument("--clip", action="store_true",
+                    help="这是已经剪好的片段（.mp4 等也行）：只出字幕和说话人，不分话题、不选片，整段建成一条候选；出片时不自动起标题")
+    sp.add_argument("--no-ai", action="store_true",
+                    help="整场录播不用 AI 挑片段：只转写、认说话人、算弹幕热度，片段自己切；不要大模型的 key")
     sp.add_argument("--previews", action="store_true",
                     help="处理完顺便给每条候选截低清预览（原来的做法；默认不截：审核页面直接播录播原片，要看预览时现截那一条）")
     sp.add_argument("--style", help="这一场用的风格（影响转写热词和选片，记下来以后起标题也默认用它）；不写 = 之前选过的或设置里的默认；"
@@ -265,7 +281,17 @@ def _main(argv: list[str] | None = None) -> None:
         return
     from .modules import missing
 
-    miss = missing(cfg, a.cmd)
+    need = a.cmd
+    if a.cmd == "prepare" and (a.clip or a.no_ai):
+        need = "no_ai"
+    elif a.cmd == "finish" and _by_hand(cfg, a.src):
+        need = "no_ai_finish"
+    elif a.cmd in ("follow", "finish"):  # 没填大模型的 key：跟直播只转写，片段自己切；出片不自动起标题
+        from .modules import llm_ready
+
+        if not llm_ready(cfg, "highlight" if a.cmd == "follow" else "title"):
+            need = "no_ai" if a.cmd == "follow" else "no_ai_finish"
+    miss = missing(cfg, need)
     if miss:  # 开工前查齐要用的 key：别等转写的钱花了才发现定位用的 key 没填
         print("开工前检查没通过，先补上：")
         for m in miss:
@@ -364,14 +390,17 @@ def _main(argv: list[str] | None = None) -> None:
             print("看着对就加 --save 存下来")
         return
 
-    rec = _rec(cfg, a.src)
     from . import pipeline, store, styles
 
     if a.cmd == "prepare":
+        from .session import Recording
+
         if a.style and not styles.find(cfg, a.style):
             p.error(f"没有风格「{a.style}」，可选的见 asoul-cut styles")
-        pipeline.prepare(rec, force=a.force, style=a.style, previews=a.previews)
+        pipeline.prepare(Recording.open(cfg, a.src, clip=a.clip), force=a.force, style=a.style, previews=a.previews, clip=a.clip,
+                         ai=not a.no_ai)
         return
+    rec = _rec(cfg, a.src)
     styles.bind_rec(rec)  # 转写热词、选片跟这一场的风格走
     if a.cmd == "transcribe":
         from . import asr

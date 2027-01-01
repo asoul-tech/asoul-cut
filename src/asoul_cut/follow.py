@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import correct, dmtime, hotwords, media, outage, retime, retx, rush, store, styles, topics, usage
+from . import correct, dmtime, hotwords, media, modules, outage, retime, retx, rush, store, styles, topics, usage
 from .asr import live_chunk_sec, load_transcriber
 from .danmaku import Danmaku, XmlTail
 from .highlight import LONG, Finder, dedup, dedup_long, merge_across
@@ -390,7 +390,10 @@ def _follow(rec: Recording, idle_sec: float, force: bool, log) -> list[dict]:
     finder: Finder | None = None
     tl: topics.Timeline | None = None  # 话题时间线
     fed = 0.0                           # 话题分到第几秒
-    if cfg["topics"]["enabled"]:
+    ai = modules.llm_ready(cfg, "highlight")  # 没填选片用的 key：只转写、认说话人，片段人自己切
+    if not ai:
+        log("  没填大模型的 key：只转写、认说话人，不挑片段；审核页面「切刚才的」或者「话题时间轴」里自己切")
+    if cfg["topics"]["enabled"] and ai:
         try:
             tl = topics.Timeline(rec, segs, log)
         except Exception as e:  # noqa: BLE001 — 没有话题照样定位
@@ -633,6 +636,9 @@ def _follow(rec: Recording, idle_sec: float, force: bool, log) -> list[dict]:
                 log(f"  转写到 {media.fmt_ts(offset)}  +{len(got)} 句（{time.time() - tic:.1f}s{'，加急' if hurried else ''}）")
                 rush.clear(rec, offset)  # 页面上点的加急转到了：删掉请求（页面上那行提示跟着没了）
                 fix_new()
+                if not ai:
+                    save_state()
+                    continue
 
                 f = get_finder()
                 f.segs, f.dm, f.duration = segs, Danmaku(dmtime.fix_events(rec, _events(xml)), offset, cfg, rec=rec), offset
@@ -685,6 +691,14 @@ def _follow(rec: Recording, idle_sec: float, force: bool, log) -> list[dict]:
         why = ffmpeg_tail(rec.work)
         log("没有转写结果，结束" + (f"（ffmpeg 报：{why}）" if why else "（录播里没有声音？）"))
         return []
+    if not ai:
+        from .pipeline import start_by_hand  # pipeline 导入了这里
+
+        start_by_hand(rec)  # 记下没用 AI 挑：以后填了 key，「处理录播」再处理这个文件就会选片
+        save_state("done")
+        n = len(store.load(rec)["candidates"])
+        log(f"完成：只转写了，没有用 AI 挑片段（自己切了 {n} 条）")
+        return store.load(rec)["candidates"]
     feed_topics(final=True)
     f = get_finder()
     f.segs, f.dm, f.duration = segs, Danmaku.load(rec), meta["duration"]

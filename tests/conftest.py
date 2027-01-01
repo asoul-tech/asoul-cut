@@ -147,3 +147,11 @@ def _web_auth(tmp_path, monkeypatch):
     monkeypatch.setattr(webauth, "auth_file", safe)
     webauth._fails.clear()
     webauth._cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _llm_keys(monkeypatch):
+    """当作大模型的 key 都填了（测试里没有 secrets.toml；模型本来就是假的）：没填 key 的走法在 test_clip_import 里单独测。"""
+    from asoul_cut import modules
+
+    monkeypatch.setattr(modules, "llm_ready", lambda cfg, task: True)

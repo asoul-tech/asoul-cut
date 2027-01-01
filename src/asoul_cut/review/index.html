@@ -651,8 +651,12 @@ button.xs.on { border-color: var(--accent-line); color: var(--accent-text); back
   <video id="mv" controls></video>
 </div></div>
 <div class="modal" id="prepModal"><div class="mbox prep">
-  <div class="mhead"><span>处理录好的录播</span><button id="prepClose">关闭（Esc）</button></div>
-  <p class="k" style="margin:0 0 10px">选一场录好的录播（录播姬录的 .flv，旁边的弹幕 .xml 会一起用）：转写 → 弹幕热度 → 话题 → AI 挑片段 → 预览，
+  <div class="mhead"><span>处理录播</span><button id="prepClose">关闭（Esc）</button></div>
+  <div class="seg" id="prepMode" role="group" aria-label="处理哪种视频" style="margin:0 0 10px"><button data-m="rec" class="on">整场录播</button><button data-m="clip">剪好的片段：只出字幕和说话人</button></div>
+  <p class="k hide" id="prepClipNote" style="margin:0 0 10px">选一个已经剪好的视频（.mp4、.flv、.mov、.mkv 等）：只转写、认说话人，不分话题、不挑片段，也不自动起标题。
+    跑完自动打开，整段就是一条：改字幕、标说话人，写好标题和封面字，就能出字幕版和封面。只花转写的钱，只要火山的 key。
+    旁边有同名的弹幕 .xml 也会用上，没有也行。</p>
+  <p class="k" id="prepNote" style="margin:0 0 10px">选一场录好的录播（录播姬录的 .flv，旁边的弹幕 .xml 会一起用）：转写 → 弹幕热度 → 话题 → AI 挑片段 → 预览，
     跑完出现在顶上的场次下拉框里。会花你自己的 API 费用（两小时直播约两块钱），几分钟。直播时开着录播姬和 start_live.cmd 的会自动处理，不用在这里点。
     进度在这里和左边「运行状态」都能看。</p>
   <div style="display:flex;gap:8px;align-items:center">
@@ -660,11 +664,13 @@ button.xs.on { border-color: var(--accent-line); color: var(--accent-text); back
     <input id="prepPath" style="flex:1" placeholder="录播文件的完整路径，比如 D:\录播\22637261-嘉然\录制-xxx.flv">
     <button id="prepPick">选择文件…</button><button class="primary" id="prepGo">开始处理</button>
   </div>
-  <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+  <div id="prepStyleRow" style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
     <label for="prepStyle" class="k" style="margin:0">这一场的风格</label>
     <select id="prepStyle" title="影响 AI 挑哪些片段（搞笑的、感人的、有话题度的……）和转写热词；之后起标题也默认用它"></select>
     <a href="/styles" class="k" style="margin:0">看各风格的提示词 →</a>
   </div>
+  <label id="prepNoAiRow" style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="prepNoAi">
+    <span>不用 AI 挑片段：只转写、认说话人，我自己切（只要火山的 key）<span class="k" id="prepNoAiWhy" style="margin:0"></span></span></label>
   <div id="prepRaw" style="margin-top:12px"></div>
   <div class="log hide" id="prepLog"></div>
 </div></div>
@@ -772,6 +778,8 @@ button.xs.on { border-color: var(--accent-line); color: var(--accent-text); back
     <tr><td>API key、录播姬目录和 Webhook 端口、字幕样式、弹幕版和出片的默认设置、装好了没有</td><td>「设置」</td></tr>
     <tr><td>直播时自动跟</td><td>开着录播姬 + 双击 <code>start_live.cmd</code>（只有一个命令行窗口，关掉它就停）；进度和日志看「运行状态」</td></tr>
     <tr><td>已经录好的整场</td><td>「处理录播」（命令行是 <code>asoul-cut prepare 录播.flv</code>），跑完在这里审</td></tr>
+    <tr><td>不用 AI，整场自己切（只要火山的 key）</td><td>「处理录播」勾上「不用 AI 挑片段」（命令行是 <code>asoul-cut prepare 录播.flv --no-ai</code>），跑完在「话题时间轴」边看边切</td></tr>
+    <tr><td>自己剪好的片段，只要字幕、说话人和封面，不用 AI 选片</td><td>「处理录播」上面选「剪好的片段」（命令行是 <code>asoul-cut prepare 片段.mp4 --clip</code>），跑完整段就是一条，改好字幕直接出片</td></tr>
     <tr><td>整场的话题分段</td><td>「话题时间轴」</td></tr>
     <tr><td>切片要纯良温和、搞笑、煽情还是吸睛（选片偏好、标题语气、发挥尺度、热词），看完整提示词、复制了改</td><td>「风格」；处理录播时、起标题时都能临时换</td></tr>
     <tr><td>界面配色</td><td>「主题」：剪辑台（深色）/ 清爽（浅色）/ 应援色（深紫）</td></tr>
@@ -880,7 +888,7 @@ api('/api/models').then(r => {
 }).catch(() => {});
 
 // 场次下拉框：正在跟直播、还没出候选的场次也列（写「直播中，还没有候选」）
-const recOpt = r => `<option value="${r.id}">${esc(r.name)}｜${esc(r.title)}｜${r.start_time.slice(0, 10)}（${r.live && !r.total ? '直播中，还没有候选'
+const recOpt = r => `<option value="${r.id}">${r.clip ? `剪好的片段｜${esc(r.title)}` : `${esc(r.name)}｜${esc(r.title)}｜${r.start_time.slice(0, 10)}`}（${r.live && !r.total ? '直播中，还没有候选'
   : `${r.approved}/${r.total}${r.partial ? '，直播中' : ''}`}${r.files > 1 ? `，${r.files} 个文件` : ''}${r.unprocessed ? `，${r.unprocessed} 个文件没处理` : ''}${r.broken ? `，${r.broken} 个文件的候选读不了` : ''}）</option>`;
 async function loadRecs() {
   const recs = await api('/api/recs');
@@ -913,7 +921,7 @@ function applyStream(d) {
   S.versions = d.versions || [{ key: 'sub', label: '字幕版', subs: true }];  // 成片的几种版本（字幕版 / 无字幕版……）
   S.finDef = d.finish_defaults || { subs: true, danmaku: false, sc: false };  // 出片三个开关的全局默认（设置页「出片默认」）
   S.outroDef = d.outro_default || ''; S.outros = d.outros || [];  // 片尾：全局接哪个（"" = 不加）、片尾文件夹里有哪些（设置页「出片默认」上传）
-  S.partial = !!d.partial; S.updated = d.updated || '';
+  S.noAi = !!d.no_ai; S.partial = !!d.partial; S.updated = d.updated || '';
   S.descSrc = d.desc_source === true;  // 简介里写不写标题出处（设置页第 7 步，默认不写；关了简介框里也不带那行）
   S.coverLayouts = d.cover_layouts || { '': '大字', quote: '摞原话' }; S.coverTips = d.cover_layout_tips || {};
   S.coverLayoutDef = d.cover_layout_default in S.coverLayouts ? d.cover_layout_default : '';
@@ -962,6 +970,11 @@ async function loadRec() {
   const first = (want && S.cands.find(c => c.key === want || c.id === want)) || near
     || S.cands.find(c => c.status === 'pending' && !c.dropped) || S.cands.find(c => !c.dropped) || S.cands[0];
   if (first) select(first.key);
+  else {  // 这一场一条都没有（没用 AI 挑、还没切）：中间和右边清掉，别留着上一场那条
+    closePlayer(); dmoStop(); clearTimeout(S.pvTimer);
+    $('#center').innerHTML = `<div class="empty">${S.noAi ? '这一场还没有片段：左边说了去哪切' : '选择左侧候选片段'}</div>`;
+    ['#info', '#tr', '#detail'].forEach(q => { $(q).innerHTML = ''; });
+  }
   if (near && Number.isFinite(at)) setTimeout(() => { if (S.cur && S.cur.key === near.key) seek(at); }, 600);
   // 运行状态页「可能出了什么问题」点过来的：?tx=<录播编号> 打开那个文件的「转写」菜单
   const tx = new URLSearchParams(location.search).get('tx');
@@ -1194,6 +1207,9 @@ function newCandForm(keep) {
   const f = $('#' + (v.focus || 'ncS'));
   if (f && (!keep || keep.focus)) { f.focus({ preventScroll: !!keep }); if (keep && keep.caret != null) f.setSelectionRange(keep.caret, keep.caret); }
 }
+// 没用 AI 挑片段的一场，还一条都没切：告诉人去哪切
+const byHandHtml = () => `<div class="empty">这一场没用 AI 挑片段，自己切：<br><br><a class="btn primary" href="/timeline?rec=${S.gid}">去「话题时间轴」边看边切</a><br><br>
+  播到好玩的地方点「＋ 从这里新建片段」，再回这里调起止、改字幕、出片。知道时间的，直接在下面「＋ 新建片段」填。</div>`;
 function renderList() {
   if (S.newc && $('#ncS')) {  // 新建表单开着：先记下填了的字和光标，重画完放回去
     const a = document.activeElement;
@@ -1201,9 +1217,9 @@ function renderList() {
                focus: a && ['ncS', 'ncE', 'ncT'].includes(a.id) ? a.id : null, caret: a && ['ncS', 'ncE', 'ncT'].includes(a.id) ? a.selectionStart : null };
   }
   const { main, dropped } = shownLists();
-  const none = !S.cands.length && S.partial
+  const none = !S.cands.length && S.partial && !S.noAi
     ? '<div class="empty">直播中，还没有候选：每转写完一段就问一次模型，第一批候选出来会自动出现（每 20 秒刷新）。转写进度在左边「运行状态」里看；等不及可以先在「话题时间轴」边看边新建片段</div>'
-    : '<div class="empty">没有</div>';
+    : S.noAi && !S.cands.length ? byHandHtml() : '<div class="empty">没有</div>';
   $('#cards').innerHTML = (main.map(card).join('') || none) + (dropped.length ? `
     <button class="ghost fold" id="fold" title="下播定稿时按分数只保留前 K 个（K 按直播时长算），其余的折叠在这里；通过后就不算落选">
       ${ico(S.showDropped ? 'chevron' : 'right')} 落选的 ${dropped.length} 个</button>${S.showDropped ? dropped.map(card).join('') : ''}` : '')
@@ -4504,13 +4520,30 @@ function closeModal() { const v = $('#mv'); v.pause(); v.removeAttribute('src');
 $('#mclose').onclick = closeModal;
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 // 处理录好的录播：列出录播姬目录里的、选文件、排进队列，跑完刷新左上角的下拉框
-const PREP = { key: '', timer: null };
+// 两种：整场录播（AI 挑片段）/ 剪好的片段（只出字幕和说话人，整段一条）；每次打开默认整场录播
+const PREP = { key: '', rid: '', clip: false, jobClip: false, timer: null };
+const PREP_PH = $('#prepPath').placeholder;
+function prepMode(clip) {
+  PREP.clip = clip;
+  document.querySelectorAll('#prepMode [data-m]').forEach(b => b.classList.toggle('on', (b.dataset.m === 'clip') === clip));
+  $('#prepClipNote').classList.toggle('hide', !clip); $('#prepNote').classList.toggle('hide', clip);
+  $('#prepStyleRow').style.display = clip ? 'none' : 'flex';  // 风格管选片和起标题，剪好的片段用不上
+  $('#prepNoAiRow').style.display = clip ? 'none' : 'flex';
+  $('#prepRaw').classList.toggle('hide', clip);
+  $('#prepPath').placeholder = clip ? '剪好的视频的完整路径，比如 D:\\剪辑\\粗剪1.mp4' : PREP_PH;
+}
+document.querySelectorAll('#prepMode [data-m]').forEach(b => b.onclick = () => prepMode(b.dataset.m === 'clip'));
 async function openPrep() {
   $('#prepModal').classList.add('show');
+  prepMode(false); $('#prepNoAi').checked = false;
   fillStyles($('#prepStyle'), '', defLabel());
   const box = $('#prepRaw');
   try {
     const d = await api('/api/raw');
+    if (d.ai === false) {  // 没填百炼的 key：只能自己切
+      $('#prepNoAi').checked = true; $('#prepNoAi').disabled = true;
+      $('#prepNoAiWhy').textContent = '。还没填百炼的 key，只能这样用；填了就能让 AI 挑';
+    } else { $('#prepNoAi').disabled = false; $('#prepNoAiWhy').textContent = ''; }
     if (!d.recorder_dir) { box.innerHTML = '<div class="k" style="color:var(--dim)">在「设置」里填了录播姬目录，这里会列出录好的录播。</div>'; return; }
     box.innerHTML = d.files.length ? `<div style="color:var(--dim);font-size:12px">录播姬目录 ${esc(d.recorder_dir)} 里最近的：</div><table>${d.files.map((f, i) => `<tr>
       <td>${esc(f.dir)}<br><span style="color:var(--dim);font-size:12px">${esc(f.name)}</span></td>
@@ -4522,12 +4555,13 @@ async function openPrep() {
   } catch (e) { box.textContent = e.message; }
 }
 async function startPrep() {
-  const path = $('#prepPath').value.trim(); if (!path) { toast('先选一个录播文件'); return; }
+  const path = $('#prepPath').value.trim(), clip = PREP.clip;
+  if (!path) { toast(clip ? '先选一个剪好的视频' : '先选一个录播文件'); return; }
   const log = $('#prepLog'); log.classList.remove('hide'); busy(log, '排队中…');
   try {
-    const j = await api('/api/raw/prepare', { method: 'POST', body: JSON.stringify({ path, style: $('#prepStyle').value }) });
+    const j = await api('/api/raw/prepare', { method: 'POST', body: JSON.stringify(clip ? { path, clip } : { path, style: $('#prepStyle').value, ai: !$('#prepNoAi').checked }) });
     if (j.note) toast(j.note);
-    PREP.key = j.key; pollPrep();
+    PREP.key = j.key; PREP.rid = j.rid; PREP.jobClip = clip; pollPrep();
   } catch (e) { log.textContent = e.message; }
 }
 async function pollPrep() {
@@ -4536,7 +4570,11 @@ async function pollPrep() {
   if (!j) return;
   busy(log, (j.log || []).join('\n') || '排队中…', j.state === 'queued' || j.state === 'running'); log.scrollTop = log.scrollHeight;
   if (j.state === 'queued' || j.state === 'running') { PREP.timer = setTimeout(pollPrep, 2000); return; }
-  if (j.state === 'done') { toast('处理完了，在顶上的场次下拉框里选这一场'); loadRecs().catch(() => {}); }
+  if (j.state === 'done' && PREP.jobClip && $('#prepModal').classList.contains('show')) {  // 还在这个弹窗里等着：直接打开这条
+    $('#prepModal').classList.remove('show'); history.replaceState(null, '', `?rec=${PREP.rid}`);
+    loadRecs().then(() => toast('字幕出来了：改字、标说话人，写好标题和封面字就能出片')).catch(e => toast(e.message));
+  } else if (j.state === 'done' && PREP.jobClip) { toast('剪好的片段处理完了，在顶上的场次下拉框里选它'); syncRecs().catch(() => {}); }
+  else if (j.state === 'done') { toast('处理完了，在顶上的场次下拉框里选这一场'); loadRecs().catch(() => {}); }
   else if (j.state === 'cancelled') toast('在「运行状态」里取消了，没有处理');
   else toast('处理出错了，左边「运行状态」里看日志');
 }
@@ -4544,7 +4582,7 @@ $('#prepClose').onclick = () => $('#prepModal').classList.remove('show');
 $('#prepModal').onclick = e => { if (e.target.id === 'prepModal') $('#prepModal').classList.remove('show'); };
 $('#prepGo').onclick = startPrep;
 $('#prepPick').onclick = async () => {
-  try { const r = await api('/api/raw/pick', { method: 'POST' }); if (r.path) $('#prepPath').value = r.path; }
+  try { const r = await api('/api/raw/pick' + (PREP.clip ? '?clip=1' : ''), { method: 'POST' }); if (r.path) $('#prepPath').value = r.path; }
   catch (e) { toast(e.message); }
 };
 // 使用说明：第一次打开这个页面时自动弹出一次（记在本机浏览器里），之后点左边「使用说明」看
@@ -5953,7 +5991,7 @@ document.addEventListener('keydown', e => {
   else if ((e.key === '\\' || e.key === '、') && S.subMode) { splitAtPlayhead(); e.preventDefault(); }
 });
 loadRecs().catch(e => toast(e.message));
-// 设置没好：顶栏「设置」变红；必需的（key、ffmpeg）缺了，这个浏览器第一次打开时直接去设置页
+// 设置没好：顶栏「设置」变红；必需的（火山的 key、ffmpeg）缺了，这个浏览器第一次打开时直接去设置页
 api('/api/setup').then(st => {
   if (st.ready) return;
   $('#setupWarn').classList.remove('hide');

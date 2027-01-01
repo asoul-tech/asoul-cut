@@ -392,6 +392,8 @@ def compose_desc(rec: Recording, item: dict, intro: str, at: float | None = None
         source = "标题出处：对这段内容的概括"
     date = info.get("start_time", "")[:10]
     live = f"直播：{date} {info.get('name', '')}直播间《{info.get('title', '')}》 https://live.bilibili.com/{info.get('roomid', '')}"
+    if not info.get("roomid") and not info.get("title"):
+        live = ""  # 自己剪的片段、没有弹幕文件的：不知道是哪场直播，不写一行空的「直播： 直播间《》」
     rows = [intro.strip() if "intro" in parts else "", source, live if "live" in parts else ""]
     rows += member_lines(rec) if "members" in parts else []
     return "\n".join(x for x in rows if x)

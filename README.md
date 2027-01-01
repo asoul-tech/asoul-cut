@@ -28,10 +28,10 @@
 
 **解压即用**：到 [Releases](../../releases) 下载 `asoul-cut-…-win64.zip`，解压到路径里没有空格和中文的地方（比如 `D:\asoul-cut`），双击 `start_live.cmd`。Python、ffmpeg、声音模型都在包里，不用另外装东西。
 
-第一次打开会停在「设置」，填上你自己的两把 API key 就能用：
+第一次打开会停在「设置」，填上你自己的 API key 就能用。**火山必填，百炼可选**：只填火山，能出字幕、认说话人，片段自己切、标题自己写；加上百炼，AI 才会挑片段、起标题。
 
-- **火山引擎**「豆包语音 · 录音文件识别」：转写，约 0.8 元 / 小时
-- **阿里云百炼**：选片、分话题、标题、封面挑图，每场几毛到一块多
+- **火山引擎**（必填）「豆包语音 · 录音文件识别」：转写，约 0.8 元 / 小时
+- **阿里云百炼**（可选）：选片、分话题、标题、封面挑图，每场几毛到一块多
 
 **从源码跑**：装好 [Python 3.12](https://www.python.org/downloads/)，克隆仓库后双击 `install.cmd`（建环境、装依赖，没有 ffmpeg 用 winget 装），再双击 `start_live.cmd`。或者手动：
 
@@ -46,6 +46,10 @@ copy secrets.example.toml secrets.toml
 ## 开始用
 
 **处理录好的录播**：左边「处理录播」选一个 `.flv` 文件。旁边有同名 `.xml` 弹幕文件就一起用上（[录播姬](https://github.com/BililiveRecorder/BililiveRecorder) 录出来的就是这样一对），没有弹幕也能处理。
+
+**不用 AI、自己切**：「处理录播」勾上「不用 AI 挑片段」，只转写、认说话人，在「话题时间轴」里边看边切。跟直播也行。
+
+**只要字幕和封面**：片段自己剪好了，「处理录播」上面选「剪好的片段」，导入 `.mp4` 等视频，只识别字幕和说话人，不选片、不起标题，改好直接出字幕版和封面。这两种用法只要火山的 key。
 
 **边录边切**：录制用[录播姬](https://rec.danmuji.org/)，直播间、画质、登录都在录播姬里设。它的 Webhook V2 填 `http://127.0.0.1:8766/bililive`，我们这边设置第 2 步填录播姬的工作目录。开录以后自动跟着转写、选片，下播后自动定稿。
 
@@ -76,6 +80,8 @@ info.json     标题、简介、标签和各文件的位置
 
 ```powershell
 .venv\Scripts\asoul-cut prepare <录播.flv>            # 转写 → 弹幕 → 话题 → 选片
+.venv\Scripts\asoul-cut prepare <片段.mp4> --clip     # 剪好的片段：只出字幕和说话人
+.venv\Scripts\asoul-cut prepare <录播.flv> --no-ai    # 整场录播不用 AI 挑，自己切
 .venv\Scripts\asoul-cut review                        # 审核页面 http://127.0.0.1:8765
 .venv\Scripts\asoul-cut finish <录播.flv> --ids c01   # 标题 → 渲染 → 封面 → 清单
 .venv\Scripts\asoul-cut modules                       # 看各模块状态、缺什么

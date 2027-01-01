@@ -103,7 +103,9 @@ def pick_index(rec: Recording, c: dict, top: list[tuple[Path, float]]) -> tuple[
     """从候选画面里挑一张做封面：开了看图模型就让它挑，否则（或者它出错）用清晰度最高的第一张。返回 (第几张, 理由)。"""
     if not top:
         raise RuntimeError("没有抽到帧")
-    if not rec.cfg["cover"]["use_vlm"] or len(top) == 1:
+    from .modules import llm_ready
+
+    if not rec.cfg["cover"]["use_vlm"] or len(top) == 1 or not llm_ready(rec.cfg, "cover"):
         return 0, "清晰度最高"
 
     # 拼一张带编号的联系表给 VLM 选

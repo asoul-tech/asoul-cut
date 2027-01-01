@@ -233,10 +233,13 @@ class OpenAICompat:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self._key}"}
 
-    def check(self) -> None:
+    def _need_key(self) -> None:
         if not self._key:
             raise LLMError(f"模型 {self.name} 要 {self.spec['provider']} 的 API key：写进 secrets.toml 的 "
                            f"[{self.spec['secret']}] api_key；也可以 --llm local 用本地 Ollama")
+
+    def check(self) -> None:
+        self._need_key()
         try:
             r = self.client.get(f"{self.base}/models", headers=self._headers())
         except httpx.HTTPError as e:
@@ -252,6 +255,7 @@ class OpenAICompat:
         return LLMError(msg, kind=kind, provider=self.spec.get("provider", ""), model=self.name)
 
     def _post(self, body: dict) -> dict:
+        self._need_key()  # 没填 key 马上说：空的 key 发不出去，原来当成连不上重试一分钟（封面挑图白等）
         delay = 2.0
         for i in range(6):
             try:

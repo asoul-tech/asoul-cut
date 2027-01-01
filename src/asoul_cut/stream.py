@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import resolve_path
-from .session import _NAME_RE, Recording, load_json, read_record_info, rec_id_for, rec_start, work_dir_for
+from .session import _NAME_RE, Recording, load_json, read_record_info, rec_id_for, rec_start, room_for, work_dir_for
 
 # 接收端收到「下播」（录播姬的 StreamEnded：B 站直播间状态变成没在播；断流重连只有录制结束 / 开始，没有它）时，
 # 写进这个房间正在录的那个文件的工作目录：{"at": epoch 秒, "time", "title"}
@@ -228,15 +228,20 @@ def timeline(cfg: dict, all_recs: bool = False, live: bool = False) -> list[list
         w = d.parent
         try:
             r = Recording.from_work(cfg, w)
-            t = rec_start(r.id, r.meta)
-            room = str(r.meta.get("record_info", {}).get("roomid") or r.id.split("-")[0])
+            meta = r.meta
+            t = rec_start(r.id, meta)
+            # 认不出是哪个房间、什么时候录的（自己剪的片段、改过名的文件）：各算各的一场，按导入的时间排。
+            # 原来「粗剪-1」「粗剪-2」按「-」前面当成同一个房间、开始时间都是 0，并成一场、时间还重叠
+            room = room_for(r.id, meta)
+            if not (t and room.isdigit()):
+                room, t = r.id, t or float(meta.get("added") or 0)
             following_now = (w / "live.json").exists() and following(r)
             # 跟完了却没写出候选（出错停了）：和以前一样不列，只在时间线上接前后
             shown = all_recs or (w / "candidates.json").exists() or (live and following_now)
             if shown:
                 end = None  # 接前后时才量（Part.end）
             else:  # 不列的不重新量正在写的录播（r.duration 要跑 ffprobe）：按开始跟时记的，正在跟的按录播最后写的时间
-                end = t + float(r.meta.get("duration") or 0)
+                end = t + float(meta.get("duration") or 0)
                 if following_now:
                     try:
                         end = max(end, r.src.stat().st_mtime)
@@ -315,7 +320,10 @@ def others_of(cfg: dict, rid: str, all_recs: bool = False, live: bool = False) -
 
 
 def live_start(rec: Recording) -> float:
-    """录制开始的绝对时间（epoch 秒）。XML 的 start_time 带时区，不同人、不同时区的电脑算出来一样；没有再用文件名。"""
+    """录制开始的绝对时间（epoch 秒）。XML 的 start_time 带时区，不同人、不同时区的电脑算出来一样；没有再用文件名。
+    剪好的片段返回 0（不知道是直播的哪一段）。"""
+    if rec.clip:
+        return 0.0
     st = rec.meta.get("record_info", {}).get("start_time", "")
     try:  # 录播姬写 7 位小数秒，fromisoformat 只认到 6 位
         dt = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", st))

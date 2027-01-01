@@ -121,13 +121,17 @@ def start_all(cfg: dict, config_path: str | None = None) -> int:
     from . import setup as setupmod
     from .llm import make_llm, ollama_models
 
+    from .modules import llm_ready
+
     ready = setupmod.status(cfg)["ready"]
     if not ready:
         # 第一次用 / 没设好：照样把两个服务都起来，浏览器只打开「设置」页（API key 这些都在网页上填）
         print("还没设置好，先打开设置页面：照着页面从上往下填，填好点「开始用」。")
     else:
         for task, name in (("highlight", "AI 定位"), ("title", "标题"), ("cover", "挑封面")):
-            if task != "cover" or cfg["cover"]["use_vlm"]:
+            if not llm_ready(cfg, task):
+                print(f"     {name}：没填 key，不用 AI")
+            elif task != "cover" or cfg["cover"]["use_vlm"]:
                 print(f"     {name}：{make_llm(cfg, task).label}")
         from .modules import MISSING, status
 

@@ -166,7 +166,7 @@ def check_rec(rec: Recording, prev: tuple | None = None, base: float = 0.0) -> l
                          rt[0]["retime"].get("why", "") + "；这几条你动过（审过、改过起止），所以没自动挪",
                          "打开这几条，「① 剪辑」里点「跟着挪」或者「不挪」", "retime", {"kind": "open", "label": "去看", "cid": rt[0]["id"]}, rec=rec))
     # 弹幕
-    if not following and rec.src and not rec.src.with_suffix(".xml").exists() and not (rec.has("danmaku.json") and (rec.p("danmaku.json").stat().st_size > 10)):
+    if not following and not rec.clip and rec.src and not rec.src.with_suffix(".xml").exists() and not (rec.has("danmaku.json") and (rec.p("danmaku.json").stat().st_size > 10)):
         out.append(_item("info", "no_xml", "这个录播没有弹幕", "录播姬没开「弹幕录制」（默认是关的），或者 .xml 和 .flv 不在一起",
                          "没有弹幕热度、回应 SC、读弹幕候选；以后录的在录播姬设置里打开「弹幕录制」", "no-xml", rec=rec))
     if rec.src and rec.src.with_suffix(".xml").exists() and _masked(rec.src.with_suffix(".xml")):

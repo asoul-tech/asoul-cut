@@ -115,7 +115,7 @@ def test_raw_prepare_refuses_while_following(tmp_path, monkeypatch):
             return {"jobs": jobs}
 
     seen = []
-    monkeypatch.setattr(pipeline, "prepare", lambda r, log=print, style=None: seen.append(r.id))
+    monkeypatch.setattr(pipeline, "prepare", lambda r, log=print, style=None, clip=False: seen.append(r.id))
     monkeypatch.setattr("asoul_cut.modules.missing", lambda cfg, cmd: [])
     client = TestClient(create_app(rec.cfg, hook_svc=Hook()))
     r = client.post("/api/raw/prepare", json={"path": str(rec.src)})

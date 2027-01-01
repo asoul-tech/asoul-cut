@@ -26,7 +26,7 @@ def test_local_modules_off_by_default(tmp_path):
     rows = {r["name"]: r["state"] for r in modules.status(cfg)}
     for name in ("声纹认成员", "VAD（补漏段、草稿起点）", "本地转写", "显卡编码", "本地大模型（Ollama）", "AI 校对", "网络访问"):
         assert rows[name] == modules.OFF, name
-    assert {"ffmpeg", "云端转写（火山）", "云端大模型（aliyun）"} == {r["name"] for r in modules.status(cfg) if r["group"] == "必需"}
+    assert {"ffmpeg", "云端转写（火山）"} == {r["name"] for r in modules.status(cfg) if r["group"] == "必需"}  # 大模型可选：不填就自己切
 
 
 def test_voiceprint_enabled_but_missing(tmp_path, monkeypatch):

@@ -123,13 +123,14 @@ button.sw.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 
   <div class="step" id="sKeys">
     <h2><span class="num">1</span>API key<span class="pill" id="pKeys"></span></h2>
-    <p class="desc">只要两家，费用按你自己的 key 算（两小时直播出十来条片段大约两三块钱）。填好点「保存」，再点「测试」看能不能用。</p>
+    <p class="desc"><b>火山必填，百炼可选</b>：只填火山也能用——出字幕、认说话人，片段自己切、标题自己写；加上百炼，AI 才会挑片段、起标题、挑封面。
+      费用按你自己的 key 算（两家都用，两小时直播出十来条片段大约两三块钱）。填好点「保存」，再点「测试」看能不能用。</p>
     <div class="grid">
       <label for="kVolc">火山引擎</label><input id="kVolc" type="password" autocomplete="off" placeholder="豆包录音文件识别的 API Key">
       <button data-test="volcengine">测试</button>
       <span></span><span class="desc" style="margin:0">转写用。<a href="https://console.volcengine.com/speech/new" target="_blank" rel="noopener">火山引擎控制台</a>
         → 豆包语音 → 新版控制台里建 API Key，开通「豆包录音文件识别」2.0 标准版（约 0.8 元 / 小时）。</span><span></span>
-      <label for="kAli">阿里百炼</label><input id="kAli" type="password" autocomplete="off" placeholder="百炼的 API Key（sk- 开头）">
+      <label for="kAli">阿里百炼</label><input id="kAli" type="password" autocomplete="off" placeholder="可选：百炼的 API Key（sk- 开头）">
       <button data-test="aliyun">测试</button>
       <label>百炼是哪个站</label>
       <span><label><input type="radio" name="site" value="cn"> 国内站（bailian.console.aliyun.com）</label>&nbsp;&nbsp;
@@ -353,10 +354,10 @@ function render() {
   const s = S, k = s.keys;
   $('#cfgPath').textContent = s.config_path; $('#secPath').textContent = s.secrets_path;
   // 1. key
-  const keyOk = k.volcengine.source && k.aliyun.source;
-  pill('#pKeys', keyOk ? 'ok' : 'bad', keyOk ? '已填' : '要填');
+  const keyOk = !!k.volcengine.source;  // 百炼可选
+  pill('#pKeys', keyOk ? 'ok' : 'bad', !keyOk ? '要填' : k.aliyun.source ? '已填' : '已填火山');
   $('#kVolc').placeholder = k.volcengine.masked ? `已填（${k.volcengine.masked}），要换就填新的` : '豆包录音文件识别的 API Key';
-  $('#kAli').placeholder = k.aliyun.masked ? `已填（${k.aliyun.masked}），要换就填新的` : '百炼的 API Key（sk- 开头）';
+  $('#kAli').placeholder = k.aliyun.masked ? `已填（${k.aliyun.masked}），要换就填新的` : '可选：百炼的 API Key（sk- 开头）';
   if (!$$('input[name=site]').some(x => x.checked)) $(`input[name=site][value=${k.aliyun.site}]`).checked = true;
   // 2. 录播姬
   pill('#pRec', s.recorder.ok ? 'ok' : (s.recorder.dir ? 'bad' : 'dim'), s.recorder.ok ? '已设' : (s.recorder.dir ? '文件夹不存在' : '没设（不跟直播可以跳过）'));
@@ -424,7 +425,7 @@ function render() {
   const miss = s.modules.filter(r => r.group === '必需' && r.state === '缺').map(r => r.name);
   const o = $('#overall');
   o.className = 'overall ' + (s.ready ? 'ok' : 'bad');
-  o.innerHTML = s.ready ? '<span class="pill ok">就绪</span> 必需的都设好了，可以开始用了（录播姬没设的话，跟直播先用不了）'
+  o.innerHTML = s.ready ? '<span class="pill ok">就绪</span> 必需的都设好了，可以开始用了（录播姬没设的话，跟直播先用不了）' + (s.keys.aliyun.source ? '' : '。没填百炼：AI 挑片段、起标题用不了，自己切、自己写')
     : `<span class="pill warn">还差 ${miss.length} 项</span> ${esc(miss.join('、'))}`;
 }
 

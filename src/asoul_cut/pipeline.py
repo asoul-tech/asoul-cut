@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import asr, categories, correct, cover, cut, danmaku, dmread, highlight, media, render, runtime, sc, store, styles, title, usage
+from . import asr, categories, correct, cover, cut, danmaku, dmread, highlight, media, modules, render, runtime, sc, store, styles, title, usage
 from .session import Recording, load_json, read_record_info, save_json
 
 Log = Callable[[str], None]
@@ -109,8 +109,11 @@ def _clip_sec(rec: Recording, c) -> float:
 
 @usage.timed("prepare", media=lambda rec, *a, **k: rec.meta.get("duration"))  # 做完记一条任务性能（耗时、资源占用）
 @usage.scoped  # 里面调模型的用量记在这场录播名下（usage.py）
-def prepare(rec: Recording, force: bool = False, log: Log = print, style: str | None = None, previews: bool = False) -> list[dict]:
-    """style：这一场用的风格（记进 meta.json，影响转写热词和选片）；None = 之前选过的或设置里的默认。
+def prepare(rec: Recording, force: bool = False, log: Log = print, style: str | None = None, previews: bool = False,
+            clip: bool = False, ai: bool = True) -> list[dict]:
+    """clip：剪好的片段（Recording.open 也要带 clip）——只转写、认说话人，不分话题、不选片，直接建好一条从头到尾的候选。
+    ai = False：整场录播不用 AI 挑，只转写、认说话人、算弹幕热度，片段人自己切。两种都不用大模型的 key。
+    style：这一场用的风格（记进 meta.json，影响转写热词和选片）；None = 之前选过的或设置里的默认。
     previews：处理完顺便给每条候选截低清预览。"""
     t = time.time()
     if style is not None:
@@ -125,6 +128,11 @@ def prepare(rec: Recording, force: bool = False, log: Log = print, style: str | 
         log(f"  跟直播上次等不到新数据当成录完了，录播后来又写了 {media.fmt_ts(more)}：从断点接着跟后面那段")
         return run_follow(rec.cfg, rec.src, idle_sec=5, log=log)
     redo = _after_follow(rec, log) or {}
+    # 之前当剪好的片段导入过、或者没用 AI 挑，这次要 AI 选片：人切的都留着，AI 的候选加进来
+    first_pick = ai and not clip and (rec.clip or rec.no_ai)
+    if clip != rec.clip:
+        meta = rec.meta
+        save_json(rec.p("meta.json"), {**meta, "clip": True} if clip else {k: v for k, v in meta.items() if k != "clip"})
     log(f"  时长 {media.fmt_ts(rec.meta['duration'])}，{rec.meta['width']}x{rec.meta['height']}，"
         f"风格：{styles.label(styles.resolve(rec.cfg, log=log))}")
 
@@ -158,9 +166,21 @@ def prepare(rec: Recording, force: bool = False, log: Log = print, style: str | 
     log("② 弹幕")
     usage.step("弹幕")
     danmaku.run_parse(rec, force=force or redo.get("danmaku", False))
+    if clip:
+        c = store.add_whole(rec)
+        log(f"③ 剪好的片段：不分话题、不选片，整段就是 {c['id']}（{media.fmt_ts(c['end'] - c['start'])}）")
+        log(f"完成，用时 {time.time() - t:.0f}s。下一步：在审核页面改字幕、标说话人，写好标题和封面字就能出片")
+        return store.load(rec)["candidates"]
+    if not ai:
+        start_by_hand(rec)
+        log("③ 不用 AI 挑片段：在「话题时间轴」里边看边切，或者在审核页面「＋ 新建片段」")
+        log(f"完成，用时 {time.time() - t:.0f}s")
+        return store.load(rec)["candidates"]
     log("③ AI 定位切片" + ("（先分话题，topics.json）" if rec.cfg["topics"]["enabled"] else ""))
     usage.step("定位")
-    select(rec, force=force or redo.get("highlight", False), log=log)
+    select(rec, force=force or first_pick or redo.get("highlight", False), log=log)
+    if rec.no_ai:
+        save_json(rec.p("meta.json"), {k: v for k, v in rec.meta.items() if k != "no_ai"})
     doc = store.load(rec)
     if previews:
         log("④ 生成预览（落选的不生成，审核界面里打开时再点）")
@@ -175,6 +195,15 @@ def prepare(rec: Recording, force: bool = False, log: Log = print, style: str | 
         _mark_done(rec)
     log(f"完成，用时 {time.time() - t:.0f}s。下一步：asoul-cut review 打开审核界面")
     return doc["candidates"]
+
+
+def start_by_hand(rec: Recording) -> None:
+    """没用 AI 挑片段的一场：空的候选名单（场次列表里就有了），人切的已经在里面的不动；已经用 AI 挑过的什么都不改。"""
+    with store.locked(rec):
+        if rec.has("candidates.json") and not rec.no_ai and not all(c.get("source") == "manual" for c in store.load(rec)["candidates"]):
+            return
+        save_json(rec.p("meta.json"), {**rec.meta, "no_ai": True})
+        store.save(rec, {**store.load(rec), "partial": False, "updated": time.strftime("%H:%M:%S")})
 
 
 def select(rec: Recording, force: bool = False, log: Log = print) -> list[dict]:
@@ -224,10 +253,15 @@ def finish_clip(rec: Recording, cid: str, force: bool = False, log: Log = print,
     usage.step("标题")
     log(f"[{cid}] 标题")
     # 任务那一行显示现在在哪一步（runtime.progress；压片、量响度带百分比，见 render）
-    runtime.progress("起标题" if not c.get("titles") else "标题（沿用起好的）")
+    # 剪好的片段、没用 AI 挑的一场、没填起标题用的 key：不自动起标题，标题、封面字人自己写（要 AI 的在页面上点「生成标题」）
+    by_hand = not c.get("titles") and (rec.clip or rec.no_ai or not modules.llm_ready(rec.cfg, "title"))
+    runtime.progress("标题（自己写的）" if by_hand else "起标题" if not c.get("titles") else "标题（沿用起好的）")
     # 0 = 整条都还没转写（直播中「切刚才的」切得早，第一块转写还没出来）：先不起标题、不出草稿，成片照出（急着发的出无字幕版）
     has_text = cut.transcribed_sec(rec, c) > 0
-    if c.get("titles") or has_text:
+    if by_hand:
+        log("  不自动起标题：" + (f"用你写的「{c['chosen_title']}」" if c.get("chosen_title") else
+                                "标题、封面字在「② 标题与出片」里写，要 AI 给几条就点「生成标题」"))
+    elif c.get("titles") or has_text:
         titles = title.generate(rec, c, force=False, log=log, model=title_model, prompt=title_prompt, style=title_style)
         c["titles"] = titles  # 下面挑封面字（cover.text_of）要看标题里的两种封面字
         store.update(rec, cid, lambda x: x.update(titles=titles))

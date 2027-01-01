@@ -246,7 +246,7 @@ def test_api_unprocessed_and_fill(tmp_path, monkeypatch):
 
     seen = []
     monkeypatch.setattr(media, "probe", lambda cfg, src: {"duration": 600.0, "width": 1920, "height": 1080})
-    monkeypatch.setattr(pipeline, "prepare", lambda r, log=print, style=None: seen.append((r.id, style)))
+    monkeypatch.setattr(pipeline, "prepare", lambda r, log=print, style=None, clip=False: seen.append((r.id, style)))
     monkeypatch.setattr("asoul_cut.modules.missing", lambda cfg, cmd: [])
     j = client.post(f"/api/streams/{ids[0]}/fill", json={"dry_run": True}).json()
     assert j["queued"] == [] and len(j["todo"]) == 2 and [x["why"][:6] for x in j["skipped"]] == ["录播姬还在写"]

@@ -108,6 +108,34 @@ def update(rec: Recording, cid: str, fn: Callable[[dict], None]) -> dict:
     raise KeyError(cid)
 
 
+def add_manual(rec: Recording, start: float, end: float, title: str, reason: str = "人工添加", **extra) -> dict:
+    """人工添加一条候选（source = manual，跟直播重算候选时照样留着），接着最大编号往后编。"""
+    with locked(rec):
+        doc = load(rec)
+        n = max([int(c["id"][1:]) for c in doc["candidates"] if str(c.get("id", ""))[1:].isdigit()] + [0]) + 1
+        c = {
+            "id": f"c{n:02d}", "start": start, "end": end, "start_line": None, "end_line": None,
+            "title": (title or "").strip()[:40] or "手动添加", "summary": "", "reason": reason,
+            "category": "", "llm_score": 0,  # 类别人来定（先是未分类）
+            "score": 0, "source": "manual", "status": "pending",
+            "signals": {"peak_heat": 0, "dm_count": 0, "money": 0, "ritual": 0, "top": [], "sc": []}, **extra,
+        }
+        doc["candidates"].append(c)
+        doc["candidates"].sort(key=lambda x: x["start"])
+        save(rec, doc)
+    return c
+
+
+def add_whole(rec: Recording) -> dict:
+    """剪好的片段：从头到尾建一条候选（已经有了就用那条）。整段就是人要的，直接算通过；
+    封面字先空着（不拿文件名当封面字），人写了再画上去。"""
+    with locked(rec):
+        have = next((c for c in load(rec)["candidates"] if c.get("whole")), None)
+        return have or add_manual(rec, 0.0, round(float(rec.meta["duration"]), 2), rec.src.stem, reason="导入的剪好的片段",
+                                  whole=True, status="approved", cover_text="")
+
+
+
 def select(rec: Recording, ids: str | None) -> list[dict]:
     """--ids c01,c02；不给就取所有已通过的。"""
     cands = load(rec)["candidates"]

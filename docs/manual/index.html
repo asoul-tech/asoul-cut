@@ -16,7 +16,7 @@ table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border-bottom:1px 
 @media (max-width:860px){.wrap{display:block;padding:22px 18px}nav{position:static;columns:2;margin:18px 0}h2{margin-top:44px}}
 @media print{nav{display:none}.wrap{display:block}h2{break-after:avoid}img{break-inside:avoid}}
 </style></head><body><div class="wrap">
-<nav aria-label="目录"><a href="#start">装好、打开</a><a href="#keys">开通两把 key</a><a href="#process">处理一场录播</a><a href="#pick">挑片段</a><a href="#cut">调起止、剪掉中间</a><a href="#text">改字、标说话人</a><a href="#title">标题、简介、标签</a><a href="#cover">封面</a><a href="#render">出片</a><a href="#topics">话题时间轴</a><a href="#live">直播中边录边切</a><a href="#voice">加说话人、自动认声音</a><a href="#style">风格和规则</a><a href="#cost">费用</a><a href="#storage">存储空间</a><a href="#lan">用手机或别的电脑打开</a><a href="#trouble">出问题了</a><a href="#credits">作者和许可</a></nav>
+<nav aria-label="目录"><a href="#start">装好、打开</a><a href="#keys">开通 key</a><a href="#process">处理一场录播</a><a href="#pick">挑片段</a><a href="#cut">调起止、剪掉中间</a><a href="#text">改字、标说话人</a><a href="#title">标题、简介、标签</a><a href="#cover">封面</a><a href="#render">出片</a><a href="#topics">话题时间轴</a><a href="#live">直播中边录边切</a><a href="#voice">加说话人、自动认声音</a><a href="#style">风格和规则</a><a href="#cost">费用</a><a href="#storage">存储空间</a><a href="#lan">用手机或别的电脑打开</a><a href="#trouble">出问题了</a><a href="#credits">作者和许可</a></nav>
 <main>
 <h1>asoul-cut 使用说明</h1>
 <p>把几小时的录播变成一条条切片。AI 找出候选、写好标题和封面草稿，剪哪段、用哪个，都由你点头。</p>
@@ -26,10 +26,11 @@ table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border-bottom:1px 
 <h2 id="start">装好、打开</h2>
 <p><b>解压即用版</b>（推荐）：下载 <code>asoul-cut-…-win64.zip</code>，解压到一个路径里没有空格和中文的地方，比如 <code>D:\asoul-cut</code>，双击 <code>start_live.cmd</code>。Python、ffmpeg、声音模型都在包里，不用另外装东西。</p>
 <p>会出现一个黑色的命令行窗口，浏览器自动打开页面。<b>黑窗口别关</b>，关掉就是退出程序。</p>
-<p>第一次打开会停在「设置」，填好下面两把 key 就能用。更新时下载新的包，解压覆盖到原来的文件夹，设置和做过的片段都还在。</p>
+<p>第一次打开会停在「设置」，填好火山的 key 就能用；想让 AI 挑片段、起标题，再填百炼的。更新时下载新的包，解压覆盖到原来的文件夹，设置和做过的片段都还在。</p>
 <p class="cap">从源码跑看仓库首页的 README。系统要求：64 位 Windows 10 / 11，不要显卡。</p>
 
-<h2 id="keys">开通两把 key</h2>
+<h2 id="keys">开通 key</h2>
+<p><b>火山必填，百炼可选。</b>只填火山：出字幕、认说话人，片段自己切、标题自己写，出字幕版和封面。加上百炼：AI 挑片段、分话题、起标题、挑封面。</p>
 <p>转写和 AI 用的是云端服务，按量付费，用你自己的账号。</p>
 <img class="half" src="images/setup_key.jpg" alt="设置页第 1 步">
 <table><tr><th>哪家</th><th>用来做什么</th><th>怎么开</th></tr>
@@ -41,6 +42,14 @@ table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border-bottom:1px 
 <h2 id="process">处理一场录播</h2>
 <ol><li>左边点「处理录播」，选一个录好的 <code>.flv</code>（<code>.mp4</code>、<code>.ts</code> 也行）。</li><li>旁边有同名的 <code>.xml</code> 弹幕文件就会一起用上。<a href="https://rec.danmuji.org/">录播姬</a>录出来的就是这样一对，记得在它的设置里打开弹幕录制。没有弹幕也能处理，只是少了热度。</li><li>点「开始处理」。两小时的录播大约几分钟，进度在「运行状态」里看。</li><li>做完以后在审核页面左上角的下拉框里选这一场。</li></ol>
 <img class="half" src="images/prep.jpg" alt="处理录播">
+<h3>不用 AI，自己切</h3>
+<p>「处理录播」勾上「不用 AI 挑片段」（没填百炼的 key 时自动勾着），就只转写、认说话人、算弹幕热度。跑完打开左边「话题时间轴」，边看边切：播到好玩的地方点「＋ 从这里新建片段」，再回审核页面调起止、改字幕、写标题、出片。</p>
+<p>没填百炼的 key 也能跟直播：照常边录边转写，用审核页面顶栏「切刚才的」或者话题时间轴自己切。以后想让 AI 挑，填好 key 再处理一次这场录播，自己切的都留着。</p>
+<h3>只要字幕：导入剪好的片段</h3>
+<p>自己已经剪好了，只想要字幕、说话人和封面，不用 AI 挑片段：</p>
+<ol><li>「处理录播」上面换成「剪好的片段：只出字幕和说话人」，选剪好的视频（<code>.mp4</code>、<code>.flv</code>、<code>.mov</code>、<code>.mkv</code> 等），点「开始处理」。</li><li>跑完自动打开，整段就是一条，已经算通过了。改错字、标说话人和别的片段一样。</li><li>在「标题与出片」里自己写标题和封面字，点「渲染字幕版 + 封面」。封面字空着，封面上就不带字。</li></ol>
+<p>这样处理不分话题、不挑片段，也不自动起标题，只花转写的钱，只填火山的 key 就能用。想让 AI 给几条标题，点「生成标题」（要百炼的 key）。一个文件算一场，在左上角的下拉框里写着「剪好的片段」。</p>
+<img class="half" src="images/prep_clip.jpg" alt="导入剪好的片段">
 
 <h2 id="pick">挑片段</h2>
 <ul><li>左边点一条候选，或者按 <kbd>J</kbd> <kbd>K</kbd> 上下切换。空格播放，<kbd>P</kbd> 只播这一段。</li><li>要的按 <kbd>A</kbd> 通过，不要的按 <kbd>R</kbd> 驳回，可以顺手选个原因。</li><li>上面的分布图里，颜色是类别；虚线连着的是前后呼应的「回扣串」。</li><li>AI 漏掉的：左边「新建片段」填起止，或者在话题时间轴里点「做成片段」。</li></ul>
